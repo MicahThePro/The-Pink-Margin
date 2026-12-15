@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "The Pink Margin",
+      "hasCanvas": false,
+      "bodyTextLen": 387,
+      "bodyTextHash": "adb6e09eee34c8f8851fc11b0951f1185d4a06af5e54a785efce7781969c33e4",
+      "bodyTextPrefix": "The Pink Margin Score one Natsuki piece out of ten, then file th",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "The Pink Margin",
+      "hasCanvas": false,
+      "bodyTextLen": 377,
+      "bodyTextHash": "a813a2fd9a8fe779a813d4cf78d3204446703a9f05cfd776396f9c9015bfc992",
+      "bodyTextPrefix": "The Pink Margin Score one Natsuki piece out of ten, then file th",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

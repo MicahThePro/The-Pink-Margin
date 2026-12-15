@@ -1,0 +1,179 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { clsx } from "clsx";
+import { ExternalLink } from "lucide-react";
+import { useMemo, useState } from "react";
+import { SiteHeader } from "@/components/site-header";
+import { imageSrc } from "@/lib/image-src";
+import { removeReview, useReviews, type Review } from "@/lib/reviews";
+
+export const Route = createFileRoute("/shelf")({
+  head: () => ({
+    meta: [{ title: "Shelf · The Pink Margin" }],
+  }),
+  component: ShelfPage,
+});
+
+type Sort = "new" | "high" | "low";
+
+const sorts: { id: Sort; label: string }[] = [
+  { id: "new", label: "Newest" },
+  { id: "high", label: "Highest" },
+  { id: "low", label: "Lowest" },
+];
+
+function ShelfPage() {
+  const reviews = useReviews();
+  const [sort, setSort] = useState<Sort>("new");
+
+  const ordered = useMemo(() => {
+    const next = [...reviews];
+    if (sort === "high") next.sort((a, b) => b.score - a.score || b.savedAt - a.savedAt);
+    else if (sort === "low") next.sort((a, b) => a.score - b.score || b.savedAt - a.savedAt);
+    else next.sort((a, b) => b.savedAt - a.savedAt);
+    return next;
+  }, [reviews, sort]);
+
+  const average =
+    reviews.length === 0
+      ? null
+      : Math.round((reviews.reduce((sum, review) => sum + review.score, 0) / reviews.length) * 10) /
+        10;
+
+  function download() {
+    const blob = new Blob([JSON.stringify({ version: 1, reviews }, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "pink-margin-notes.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="min-h-dvh bg-paper text-ink">
+      <SiteHeader />
+      <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl tracking-tight">Shelf</h1>
+            <p className="mt-1 text-sm text-muted">
+              {reviews.length === 0
+                ? "Nothing filed yet."
+                : `${reviews.length} filed · ${average} average`}
+            </p>
+          </div>
+          {reviews.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex gap-2" role="group" aria-label="Sort notes">
+                {sorts.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={sort === option.id}
+                    onClick={() => setSort(option.id)}
+                    className={clsx(
+                      "h-11 rounded-full border px-4 text-sm",
+                      sort === option.id
+                        ? "border-stamp bg-card text-ink"
+                        : "border-line bg-card text-muted",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={download}
+                className="h-11 rounded-full border border-line bg-card px-4 text-sm text-ink"
+              >
+                Download notes
+              </button>
+            </div>
+          )}
+        </div>
+
+        {reviews.length === 0 ? (
+          <div className="mt-8 border border-line bg-card px-6 py-16 text-center">
+            <p className="font-display text-2xl tracking-tight">The shelf is empty.</p>
+            <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
+              Score a piece on the desk. The note lands here, not on the picture.
+            </p>
+          </div>
+        ) : (
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {ordered.map((review) => (
+              <li key={review.id} className="min-w-0">
+                <NoteCard review={review} />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-8 text-sm text-muted">Saved in this browser, not an account.</p>
+      </main>
+    </div>
+  );
+}
+
+function NoteCard({ review }: { review: Review }) {
+  const [confirm, setConfirm] = useState(false);
+  const when = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(review.savedAt);
+
+  return (
+    <article className="flex h-full flex-col border border-line bg-card p-2">
+      <div className="flex aspect-square items-center justify-center bg-paper-deep">
+        <img
+          src={imageSrc(review.imageUrl)}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="max-h-full max-w-full object-contain"
+        />
+      </div>
+      <div className="flex flex-1 flex-col gap-3 px-2 py-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-display text-3xl leading-none tabular-nums">
+            {review.score}
+            <span className="ml-1 text-base text-muted">/10</span>
+          </p>
+          <p className="text-sm text-muted">{when}</p>
+        </div>
+        <p className="text-sm text-muted">{review.artist}</p>
+        <p className="text-sm leading-6">
+          <span className="font-medium">Like. </span>
+          {review.like}
+        </p>
+        <p className="text-sm leading-6">
+          <span className="font-medium">Dislike. </span>
+          {review.dislike}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-3 pt-2">
+          <a
+            href={review.originUrl ?? review.boardUrl}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="inline-flex items-center gap-1 text-sm text-ink underline decoration-line underline-offset-4"
+          >
+            {review.originLabel ?? review.sourceName}
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm) removeReview(review.id);
+              else setConfirm(true);
+            }}
+            className="h-11 px-2 text-sm text-muted"
+          >
+            {confirm ? "Confirm remove" : "Remove"}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
