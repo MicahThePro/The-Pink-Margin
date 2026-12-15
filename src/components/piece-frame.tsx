@@ -13,7 +13,7 @@ function OutLink({ href, children }: { href: string; children: string }) {
       className="inline-flex items-center gap-1 text-ink underline decoration-line underline-offset-4"
     >
       {children}
-      <ExternalLink className="size-3.5" aria-hidden="true" />
+      <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
     </a>
   );
 }
@@ -32,7 +32,7 @@ export function PieceFrame({
       : `Fanart of Natsuki by ${piece.artist}`;
 
   return (
-    <figure className="border border-line bg-card p-2 sm:p-3">
+    <figure className="flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5">
       <div className="stage relative bg-paper-deep">
         <img
           key={piece.imageUrl}
@@ -43,19 +43,19 @@ export function PieceFrame({
           onLoad={() => setReady(true)}
           onError={onBroken}
           className={clsx(
-            "h-full w-full object-contain transition-opacity duration-200",
+            "absolute inset-0 h-full w-full object-contain transition-opacity duration-200",
             ready ? "opacity-100" : "opacity-0",
           )}
         />
         {!ready && (
-          <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted">
+          <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-muted">
             Loading the file…
           </p>
         )}
       </div>
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1 pt-3">
-        <p className="font-medium">{piece.artist}</p>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+      <figcaption className="flex items-center justify-between gap-2 px-1 pt-1.5">
+        <p className="min-w-0 truncate text-sm font-medium">{piece.artist}</p>
+        <p className="flex shrink-0 items-center gap-2 text-xs text-muted">
           {piece.originLabel &&
             (piece.originUrl ? (
               <OutLink href={piece.originUrl}>{piece.originLabel}</OutLink>

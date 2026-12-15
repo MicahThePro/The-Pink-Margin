@@ -1,11 +1,10 @@
-import { clsx } from "clsx";
 import { useState } from "react";
 import type { Piece } from "@/lib/piece";
 import type { Review } from "@/lib/reviews";
 import { ScorePicker } from "@/components/score-picker";
 
 const fieldClass =
-  "mt-2 w-full resize-y rounded-lg border border-line bg-card px-3 py-3 text-base text-ink placeholder:text-muted";
+  "mt-1 w-full resize-none rounded-lg border border-line bg-card px-3 py-1.5 text-base leading-5 text-ink placeholder:text-muted";
 
 export function CritiqueForm({
   piece,
@@ -26,13 +25,13 @@ export function CritiqueForm({
   const [error, setError] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
 
-  const dirty = score !== null || like.trim().length > 0 || dislike.trim().length > 0;
+  const notesDirty = like.trim().length > 0 || dislike.trim().length > 0;
 
   function file() {
     const liked = like.trim();
     const disliked = dislike.trim();
-    if (score === null || liked.length === 0 || disliked.length === 0) {
-      setError("Give it a score, then write what you like and what you dislike.");
+    if (liked.length === 0 || disliked.length === 0) {
+      setError("Write what you like and what you dislike. The score can stay blank.");
       return;
     }
     if (liked.length > 400 || disliked.length > 400) {
@@ -57,7 +56,7 @@ export function CritiqueForm({
   }
 
   function skip() {
-    if (dirty && !armed) {
+    if (notesDirty && !armed) {
       setArmed(true);
       return;
     }
@@ -66,29 +65,35 @@ export function CritiqueForm({
 
   return (
     <form
-      className="flex flex-col gap-5"
+      className="flex shrink-0 flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) file();
       }}
     >
-      {notice && (
-        <p role="status" className="text-sm font-medium text-stamp">
-          {notice}
-        </p>
+      <button
+        type="button"
+        onClick={skip}
+        disabled={busy}
+        className="h-11 rounded-lg border border-line bg-card px-4 text-sm font-medium text-ink disabled:opacity-50"
+      >
+        {busy ? "Pulling…" : armed ? "Discard and pull another" : "Another piece"}
+      </button>
+      {armed && (
+        <p className="text-xs leading-5 text-muted">Pulling another piece drops these notes.</p>
       )}
       <ScorePicker score={score} onChange={setScore} />
       <label className="block">
         <span className="flex items-baseline justify-between gap-3 text-sm font-medium">
           What I like
-          <span className="tabular-nums text-muted">{like.trim().length}/400</span>
+          <span className="tabular-nums text-xs text-muted">{like.trim().length}/400</span>
         </span>
         <textarea
           value={like}
           maxLength={400}
-          rows={4}
+          rows={2}
           autoComplete="off"
-          placeholder="The ribbon, the light, the way the cupcake is drawn"
+          placeholder="The ribbon, the light"
           className={fieldClass}
           onChange={(event) => setLike(event.target.value)}
         />
@@ -96,41 +101,31 @@ export function CritiqueForm({
       <label className="block">
         <span className="flex items-baseline justify-between gap-3 text-sm font-medium">
           What I dislike
-          <span className="tabular-nums text-muted">{dislike.trim().length}/400</span>
+          <span className="tabular-nums text-xs text-muted">{dislike.trim().length}/400</span>
         </span>
         <textarea
           value={dislike}
           maxLength={400}
-          rows={4}
+          rows={2}
           autoComplete="off"
-          placeholder="The hands, the background, the expression"
+          placeholder="The hands, the background"
           className={fieldClass}
           onChange={(event) => setDislike(event.target.value)}
         />
       </label>
       {error && <p className="text-sm text-stamp">{error}</p>}
-      {armed && (
-        <p className="text-sm text-muted">These notes won't be filed if you pull another piece.</p>
+      {notice && (
+        <p role="status" className="text-sm font-medium text-stamp">
+          {notice}
+        </p>
       )}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={skip}
-          disabled={busy}
-          className="h-12 rounded-lg border border-line bg-card px-4 text-sm font-medium text-ink disabled:opacity-50"
-        >
-          {armed ? "Discard and pull another" : "Another piece"}
-        </button>
-        <button
-          type="submit"
-          disabled={busy}
-          className={clsx(
-            "h-12 rounded-lg bg-stamp px-4 text-sm font-medium text-on-stamp disabled:opacity-50",
-          )}
-        >
-          {busy ? "Pulling…" : "File on the shelf"}
-        </button>
-      </div>
+      <button
+        type="submit"
+        disabled={busy}
+        className="h-11 rounded-lg bg-stamp px-4 text-sm font-medium text-on-stamp disabled:opacity-50"
+      >
+        {busy ? "Pulling…" : "File on the shelf"}
+      </button>
     </form>
   );
 }

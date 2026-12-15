@@ -11,7 +11,7 @@ export type Review = {
   sourceName: string;
   originLabel: string | null;
   originUrl: string | null;
-  score: number;
+  score: number | null;
   like: string;
   dislike: string;
   savedAt: number;
@@ -35,9 +35,7 @@ function isReview(value: unknown): value is Review {
     (v.originUrl === null || typeof v.originUrl === "string") &&
     typeof v.like === "string" &&
     typeof v.dislike === "string" &&
-    typeof v.score === "number" &&
-    v.score >= 1 &&
-    v.score <= 10 &&
+    (v.score === null || (typeof v.score === "number" && v.score >= 1 && v.score <= 10)) &&
     typeof v.savedAt === "number"
   );
 }

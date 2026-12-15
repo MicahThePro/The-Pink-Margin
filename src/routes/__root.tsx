@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Pull one general-rated Natsuki fanart piece, score it out of ten, and file what you like and what you don't.",
+          "Pull one general-rated Natsuki fanart piece, optionally score it out of ten, and file what you like and what you don't.",
       },
       { name: "theme-color", content: "#f3ecdf" },
     ],

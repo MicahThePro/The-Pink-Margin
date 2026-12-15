@@ -59,41 +59,41 @@ function Desk() {
   }
 
   return (
-    <div className="min-h-dvh bg-paper text-ink">
-      <SiteHeader />
-      <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 pb-24 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:items-start">
-        <section className="min-w-0">
-          {!piece && (
-            <div className="border border-line bg-card p-2 sm:p-3">
-              <div className="stage flex items-center justify-center bg-paper-deep px-6 text-center">
-                <p className="text-sm text-muted">
-                  {error ? error : "Pulling one piece…"}
-                </p>
+    <div className="bg-paper text-ink">
+      <div className="mx-auto flex h-dvh w-full max-w-sm flex-col">
+        <SiteHeader />
+        <main className="flex min-h-0 flex-1 flex-col gap-2 px-3 pt-2 pb-16">
+          <section className="flex min-h-0 flex-1 flex-col">
+            {!piece && (
+              <div className="flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5">
+                <div className="stage flex items-center justify-center bg-paper-deep px-4 text-center">
+                  <p className="text-sm text-muted">{error ? error : "Pulling one piece…"}</p>
+                </div>
               </div>
-            </div>
-          )}
-          {piece && !broken && (
-            <PieceFrame key={piece.postId} piece={piece} onBroken={() => setBroken(true)} />
-          )}
-          {piece && broken && (
-            <div className="border border-line bg-card p-2 sm:p-3">
-              <div className="stage flex flex-col items-center justify-center gap-4 bg-paper-deep px-6 text-center">
-                <p className="max-w-sm text-sm text-muted">
-                  This file wouldn't load. Pull another piece.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void loadNext(true)}
-                  disabled={loading}
-                  className="h-12 rounded-lg bg-stamp px-5 text-sm font-medium text-on-stamp disabled:opacity-50"
-                >
-                  Another piece
-                </button>
+            )}
+            {piece && !broken && (
+              <PieceFrame key={piece.postId} piece={piece} onBroken={() => setBroken(true)} />
+            )}
+            {piece && broken && (
+              <div className="flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5">
+                <div className="stage flex flex-col items-center justify-center gap-3 bg-paper-deep px-4 text-center">
+                  <p className="max-w-xs text-sm text-muted">
+                    This file wouldn't load. Pull another piece.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadNext(true)}
+                    disabled={loading}
+                    className="h-11 rounded-lg bg-stamp px-5 text-sm font-medium text-on-stamp disabled:opacity-50"
+                  >
+                    Another piece
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </section>
           {error && piece && (
-            <p className="mt-3 text-sm text-stamp" role="alert">
+            <p className="text-sm text-stamp" role="alert">
               {error}
             </p>
           )}
@@ -101,14 +101,12 @@ function Desk() {
             <button
               type="button"
               onClick={() => void loadNext(true)}
-              className="mt-4 h-12 rounded-lg bg-stamp px-5 text-sm font-medium text-on-stamp"
+              className="h-11 shrink-0 rounded-lg bg-stamp px-5 text-sm font-medium text-on-stamp"
             >
               Try again
             </button>
           )}
-        </section>
-        <section className="min-w-0 lg:pt-3">
-          {piece && !broken ? (
+          {piece && !broken && (
             <CritiqueForm
               key={piece.postId}
               piece={piece}
@@ -117,18 +115,9 @@ function Desk() {
               onFile={onFile}
               onSkip={() => void loadNext(true)}
             />
-          ) : (
-            <p className="text-sm leading-6 text-muted">
-              Score it out of ten, then say what you like and what you don't. The note is filed
-              on the shelf, separate from the piece.
-            </p>
           )}
-          <p className="mt-6 text-sm leading-6 text-muted">
-            Notes stay on this device. Explicit pieces are skipped. When the artist posted the
-            original on Pixiv, DeviantArt, X, or somewhere else, that link sits under the image.
-          </p>
-        </section>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

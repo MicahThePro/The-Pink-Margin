@@ -7,21 +7,28 @@ export function ScorePicker({
   onChange,
 }: {
   score: number | null;
-  onChange: (score: number) => void;
+  onChange: (score: number | null) => void;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const shown = hover ?? score ?? 0;
 
   return (
     <div>
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <p className="text-sm font-medium">Score</p>
-        <p className="font-display text-3xl leading-none tabular-nums">
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <p className="text-sm font-medium">
+          Score
+          <span className="ml-2 font-normal text-muted">Optional</span>
+        </p>
+        <p className="text-sm tabular-nums text-muted">
           {score ?? "–"}
-          <span className="ml-1 text-base text-muted">/10</span>
+          <span className="ml-0.5">/10</span>
         </p>
       </div>
-      <div role="radiogroup" aria-label="Score out of 10" className="grid grid-cols-5 gap-2">
+      <div
+        role="radiogroup"
+        aria-label="Optional score out of 10. Leave blank to skip."
+        className="grid grid-cols-5 gap-1"
+      >
         {Array.from({ length: 10 }, (_, index) => {
           const n = index + 1;
           const on = shown > 0 && n <= shown;
@@ -31,7 +38,7 @@ export function ScorePicker({
               type="button"
               role="radio"
               aria-checked={score === n}
-              aria-label={`${n} out of 10`}
+              aria-label={score === n ? `Clear ${n} out of 10` : `${n} out of 10`}
               onPointerEnter={(event) => {
                 if (event.pointerType === "mouse") setHover(n);
               }}
@@ -39,17 +46,17 @@ export function ScorePicker({
                 if (event.pointerType === "mouse") setHover(null);
               }}
               onClick={() => {
-                onChange(n);
+                onChange(score === n ? null : n);
                 setHover(null);
               }}
               className={clsx(
-                "flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg border text-xs tabular-nums transition-colors duration-150",
+                "flex h-11 flex-col items-center justify-center gap-0.5 rounded-lg border text-xs tabular-nums transition-colors duration-150",
                 on
                   ? "border-stamp bg-stamp text-on-stamp"
                   : "border-line bg-card text-muted",
               )}
             >
-              <Star className="size-4" fill={on ? "currentColor" : "none"} strokeWidth={1.75} />
+              <Star className="size-3.5" fill={on ? "currentColor" : "none"} strokeWidth={1.75} />
               {n}
             </button>
           );

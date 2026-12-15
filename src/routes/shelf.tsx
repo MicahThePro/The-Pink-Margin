@@ -21,23 +21,35 @@ const sorts: { id: Sort; label: string }[] = [
   { id: "low", label: "Lowest" },
 ];
 
+function byScore(direction: "high" | "low") {
+  return (a: Review, b: Review) => {
+    if (a.score === null && b.score === null) return b.savedAt - a.savedAt;
+    if (a.score === null) return 1;
+    if (b.score === null) return -1;
+    const diff = direction === "high" ? b.score - a.score : a.score - b.score;
+    return diff || b.savedAt - a.savedAt;
+  };
+}
+
 function ShelfPage() {
   const reviews = useReviews();
   const [sort, setSort] = useState<Sort>("new");
 
   const ordered = useMemo(() => {
     const next = [...reviews];
-    if (sort === "high") next.sort((a, b) => b.score - a.score || b.savedAt - a.savedAt);
-    else if (sort === "low") next.sort((a, b) => a.score - b.score || b.savedAt - a.savedAt);
+    if (sort === "high") next.sort(byScore("high"));
+    else if (sort === "low") next.sort(byScore("low"));
     else next.sort((a, b) => b.savedAt - a.savedAt);
     return next;
   }, [reviews, sort]);
 
+  const rated = reviews.filter((review) => review.score !== null);
   const average =
-    reviews.length === 0
+    rated.length === 0
       ? null
-      : Math.round((reviews.reduce((sum, review) => sum + review.score, 0) / reviews.length) * 10) /
-        10;
+      : Math.round(
+          (rated.reduce((sum, review) => sum + (review.score ?? 0), 0) / rated.length) * 10,
+        ) / 10;
 
   function download() {
     const blob = new Blob([JSON.stringify({ version: 1, reviews }, null, 2)], {
@@ -53,7 +65,7 @@ function ShelfPage() {
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
-      <SiteHeader />
+        <SiteHeader className="sm:px-6" />
       <main className="mx-auto max-w-6xl px-4 py-6 pb-24 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -61,7 +73,9 @@ function ShelfPage() {
             <p className="mt-1 text-sm text-muted">
               {reviews.length === 0
                 ? "Nothing filed yet."
-                : `${reviews.length} filed · ${average} average`}
+                : average === null
+                  ? `${reviews.length} filed · no scores`
+                  : `${reviews.length} filed · ${average} average`}
             </p>
           </div>
           {reviews.length > 0 && (
@@ -99,7 +113,7 @@ function ShelfPage() {
           <div className="mt-8 border border-line bg-card px-6 py-16 text-center">
             <p className="font-display text-2xl tracking-tight">The shelf is empty.</p>
             <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-              Score a piece on the desk. The note lands here, not on the picture.
+              Write a note on the desk. Leave the score blank if you want. The note lands here.
             </p>
           </div>
         ) : (
@@ -138,8 +152,10 @@ function NoteCard({ review }: { review: Review }) {
       <div className="flex flex-1 flex-col gap-3 px-2 py-3">
         <div className="flex items-baseline justify-between gap-3">
           <p className="font-display text-3xl leading-none tabular-nums">
-            {review.score}
-            <span className="ml-1 text-base text-muted">/10</span>
+            {review.score ?? "–"}
+            <span className="ml-1 text-base text-muted">
+              {review.score === null ? "unrated" : "/10"}
+            </span>
           </p>
           <p className="text-sm text-muted">{when}</p>
         </div>

@@ -44,7 +44,8 @@
 
 @layer components {
   .stage {
-    height: min(58dvh, 40rem);
+    flex: 1 1 auto;
+    min-height: 6rem;
   }
 }
 
