@@ -145,7 +145,17 @@ function authPopupPlugin(): Plugin {
 // `0.0.0.0:8080` is the live-preview contract — don't change host/port.
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
+// GitHub Pages is a separate static build. Leave GITHUB_PAGES unset for the
+// preview and the Vercel deploy.
+const githubPages = process.env.GITHUB_PAGES === "1";
+const pagesBase = "/The-Pink-Margin/";
+
+if (githubPages && !process.env.VITE_API_ORIGIN) {
+  throw new Error("A GitHub Pages build needs VITE_API_ORIGIN pointing at the Worker.");
+}
+
 export default defineConfig(({ command, isPreview }) => ({
+  ...(githubPages ? { base: pagesBase } : {}),
   server: {
     host: "0.0.0.0",
     port: 8080,
@@ -166,8 +176,17 @@ export default defineConfig(({ command, isPreview }) => ({
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
     grokPwaPlugin(),
     tailwindcss(),
-    tanstackStart(),
-    ...(command === "build" || isPreview
+    tanstackStart(
+      githubPages
+        ? {
+            spa: {
+              enabled: true,
+              prerender: { enabled: true, crawlLinks: true },
+            },
+          }
+        : undefined,
+    ),
+    ...(!githubPages && (command === "build" || isPreview)
       ? [
           nitro({
             preset: "vercel",

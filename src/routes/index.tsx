@@ -4,7 +4,7 @@ import { CritiqueForm } from "@/components/critique-form";
 import { PieceFrame } from "@/components/piece-frame";
 import { SiteHeader } from "@/components/site-header";
 import type { Piece } from "@/lib/piece";
-import { pullPiece } from "@/lib/pull-piece";
+import { fetchNextPiece } from "@/lib/fetch-piece";
 import { addReview, type Review } from "@/lib/reviews";
 
 export const Route = createFileRoute("/")({
@@ -23,7 +23,7 @@ function Desk() {
     setError(null);
     if (clearsNotice) setNotice(null);
     try {
-      const next = await pullPiece();
+      const next = await fetchNextPiece();
       setPiece(next);
       setBroken(false);
     } catch (err) {
@@ -35,7 +35,7 @@ function Desk() {
 
   useEffect(() => {
     let cancel = false;
-    pullPiece()
+    fetchNextPiece()
       .then((next) => {
         if (!cancel) setPiece(next);
       })

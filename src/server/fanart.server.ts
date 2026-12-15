@@ -269,7 +269,7 @@ function shuffle(pieces: Piece[]) {
   return pieces;
 }
 
-async function refill() {
+async function loadBatch(): Promise<Piece[]> {
   let pieces: Piece[] = [];
   try {
     pieces = await loadDanbooru();
@@ -283,10 +283,28 @@ async function refill() {
       pieces = [];
     }
   }
+  return pieces;
+}
+
+async function refill() {
+  const pieces = await loadBatch();
   if (pieces.length === 0) {
     throw new Error("No general-rated pieces came back. Try again.");
   }
   deck = shuffle(pieces);
+}
+
+/** One piece with no shared deck, so a Worker isolate cannot mix requests. */
+export async function drawFreshPiece(): Promise<Piece> {
+  try {
+    const pieces = shuffle(await loadBatch());
+    const piece = pieces[0];
+    if (!piece) throw new Error("No general-rated pieces came back. Try again.");
+    return piece;
+  } catch (error) {
+    if (error instanceof Error && /Try again\.$/.test(error.message)) throw error;
+    throw new Error("The art index didn't answer. Try again.");
+  }
 }
 
 export async function drawPiece(): Promise<Piece> {
