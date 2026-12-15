@@ -25,4 +25,5 @@ const shelf = await render("/The-Pink-Margin/shelf");
 write("index.html", home);
 write("404.html", home);
 write("shelf/index.html", shelf);
-console.log("[pages] wrote index.html, 404.html, and shelf/index.html");
+writeFileSync(join(client, ".nojekyll"), "");
+console.log("[pages] wrote index.html, 404.html, shelf/index.html, and .nojekyll");
