@@ -31,9 +31,14 @@ export function PieceFrame({
       ? "Fanart of Natsuki"
       : `Fanart of Natsuki by ${piece.artist}`;
 
+  const ratio = piece.width > 0 && piece.height > 0 ? piece.width / piece.height : 1;
+
   return (
-    <figure className="flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5">
-      <div className="stage relative bg-paper-deep">
+    <figure
+      className="piece-frame flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5 lg:w-max lg:max-w-full lg:flex-none"
+      style={{ "--piece-ratio": String(ratio) } as React.CSSProperties}
+    >
+      <div className="stage desk-stage relative bg-paper-deep">
         <img
           key={piece.imageUrl}
           src={imageSrc(piece.imageUrl)}

@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { useState } from "react";
 import type { Piece } from "@/lib/piece";
 import type { Review } from "@/lib/reviews";
@@ -12,12 +13,14 @@ export function CritiqueForm({
   notice,
   onFile,
   onSkip,
+  className,
 }: {
   piece: Piece;
   busy: boolean;
   notice: string | null;
   onFile: (review: Review) => void;
   onSkip: () => void;
+  className?: string;
 }) {
   const [score, setScore] = useState<number | null>(null);
   const [like, setLike] = useState("");
@@ -65,7 +68,7 @@ export function CritiqueForm({
 
   return (
     <form
-      className="flex shrink-0 flex-col gap-2"
+      className={clsx("flex shrink-0 flex-col gap-2", className)}
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) file();

@@ -2,7 +2,13 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { useReviews } from "@/lib/reviews";
 
-export function SiteHeader({ className }: { className?: string }) {
+export function SiteHeader({
+  className,
+  bleed = false,
+}: {
+  className?: string;
+  bleed?: boolean;
+}) {
   const reviews = useReviews();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const onShelf = path === "/shelf";
@@ -11,7 +17,8 @@ export function SiteHeader({ className }: { className?: string }) {
     <header className="shrink-0 border-b border-line">
       <div
         className={clsx(
-          "mx-auto flex max-w-6xl items-center justify-between gap-3 px-3 py-2",
+          "mx-auto flex items-center justify-between gap-3 py-2",
+          bleed ? "max-w-none px-3 lg:px-8" : "max-w-6xl px-3",
           className,
         )}
       >
