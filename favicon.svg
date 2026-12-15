@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="The Pink Margin">
+  <rect width="32" height="32" rx="7" fill="#f3ecdf"/>
+  <rect x="3.5" y="3.5" width="5" height="25" rx="1.2" fill="#c4375b"/>
+  <rect x="11.5" y="7.5" width="15" height="2.4" rx="1" fill="#241c16"/>
+  <rect x="11.5" y="12.6" width="13" height="2.4" rx="1" fill="#241c16"/>
+  <rect x="11.5" y="17.7" width="11" height="2.4" rx="1" fill="#a56b24"/>
+  <rect x="11.5" y="22.8" width="8.5" height="2.4" rx="1" fill="#241c16" opacity="0.55"/>
+</svg>
