@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const KEY = "pink-margin.heads-up.v1";
+const KEY = "pink-margin.heads-up.v2";
 
 function dismissed(): boolean {
   try {
@@ -33,7 +33,7 @@ export function HeadsUp() {
       <div className="border border-line bg-card p-3">
         <p className="text-sm leading-5 text-ink">
           These stay off the explicit stuff, but a picture can still be uncomfortable or suggestive.
-          I don't control that.
+          I don't control that. Not every picture is of Natsuki, but most of them should be.
         </p>
         <button
           type="button"
