@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx";
+import { HeadsUp } from "@/components/heads-up";
 import { useReviews } from "@/lib/reviews";
 
 export function SiteHeader({
@@ -36,6 +37,7 @@ export function SiteHeader({
           {!onShelf && <span className="tabular-nums text-muted">{reviews.length}</span>}
         </Link>
       </div>
+      <HeadsUp />
     </header>
   );
 }
