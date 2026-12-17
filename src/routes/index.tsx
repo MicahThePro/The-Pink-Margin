@@ -15,7 +15,7 @@ import {
   sayYes,
 } from "@/lib/natsuki-check";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
-import { addReview, type Review } from "@/lib/reviews";
+import { addReview, isOnShelf, type Review } from "@/lib/reviews";
 
 export const Route = createFileRoute("/")({
   component: Desk,
@@ -32,7 +32,8 @@ function Desk() {
   const search = useRef(0);
   const alive = useRef(true);
   const [canGoBack, setCanGoBack] = useState(false);
-  const trail = useRef<{ piece: Piece; draft: Draft }[]>([]);
+  const back = useRef<{ piece: Piece; draft: Draft }[]>([]);
+  const forward = useRef<{ piece: Piece; draft: Draft }[]>([]);
   const pieceRef = useRef<Piece | null>(null);
   const pieceId = useRef<number | null>(null);
   const draftRef = useRef(draft);
@@ -65,46 +66,84 @@ function Desk() {
     setDraft(nextDraft);
   }
 
-  function rememberVisit() {
+  function snapshot() {
     const current = pieceRef.current;
-    if (!current || isRejected(current)) return;
-    trail.current.push({ piece: current, draft: { ...draftRef.current } });
-    setCanGoBack(true);
+    if (!current || isRejected(current)) return null;
+    return { piece: current, draft: { ...draftRef.current } };
+  }
+
+  function land(visit: { piece: Piece; draft: Draft }) {
+    adopt(visit.piece, visit.draft);
+    setNotice(isOnShelf(visit.piece) ? "On the shelf." : null);
+  }
+
+  function popForward() {
+    while (forward.current.length > 0) {
+      const next = forward.current.pop();
+      if (next && !isRejected(next.piece)) return next;
+    }
+    return null;
   }
 
   function onPrevious() {
-    while (trail.current.length > 0) {
-      const prev = trail.current.pop();
-      setCanGoBack(trail.current.length > 0);
+    const current = snapshot();
+    while (back.current.length > 0) {
+      const prev = back.current.pop();
       if (!prev || isRejected(prev.piece)) continue;
-      adopt(prev.piece, prev.draft);
+      if (current) forward.current.push(current);
+      setCanGoBack(back.current.length > 0);
+      land(prev);
       return;
     }
     setCanGoBack(false);
   }
 
-  async function loadNext(clearsNotice: boolean) {
+  async function loadNext() {
+    const current = snapshot();
+    const ahead = popForward();
+    if (ahead) {
+      if (current) {
+        back.current.push(current);
+        setCanGoBack(true);
+      }
+      land(ahead);
+      return;
+    }
     setLoading(true);
-    if (clearsNotice) setNotice(null);
     const next = await takePiece(pieceId.current, () => !alive.current);
     if (next) {
-      rememberVisit();
+      if (current) {
+        back.current.push(current);
+        setCanGoBack(true);
+      }
       adopt(next, EMPTY_DRAFT);
+      setNotice(isOnShelf(next) ? "On the shelf." : null);
     }
     setLoading(false);
   }
 
   async function onNotNatsuki() {
     if (!piece || swapLock.current) return;
+    const rejectedId = piece.postId;
     sayNo(piece);
     await publishRejection(piece);
+    back.current = back.current.filter((visit) => !isRejected(visit.piece));
+    forward.current = forward.current.filter((visit) => !isRejected(visit.piece));
+    setCanGoBack(back.current.length > 0);
+    if (forward.current.length > 0) {
+      await loadNext();
+      return;
+    }
     swapLock.current = true;
-    const kept = draftRef.current;
-    const failedId = piece.postId;
     setPiece(null);
+    setDraft(EMPTY_DRAFT);
+    setNotice(null);
     setLoading(true);
-    const next = await takePiece(failedId, () => !alive.current);
-    if (next) adopt(next, kept);
+    const next = await takePiece(rejectedId, () => !alive.current);
+    if (next) {
+      adopt(next, EMPTY_DRAFT);
+      setNotice(isOnShelf(next) ? "On the shelf." : null);
+    }
     setLoading(false);
     swapLock.current = false;
   }
@@ -145,6 +184,7 @@ function Desk() {
       if (saved && !isRejected(saved.piece) && !(await hiddenForEveryone(saved.piece))) {
         if (cancel) return;
         adopt(saved.piece, saved.draft);
+        setNotice(isOnShelf(saved.piece) ? "On the shelf." : null);
         setLoading(false);
         return;
       }
@@ -162,7 +202,7 @@ function Desk() {
   function onFile(review: Review) {
     addReview(review);
     setNotice("On the shelf.");
-    void loadNext(false);
+    void loadNext();
   }
 
   return (
@@ -205,7 +245,7 @@ function Desk() {
               busy={loading}
               notice={notice}
               onFile={onFile}
-              onSkip={() => void loadNext(true)}
+              onSkip={() => void loadNext()}
               onPrevious={onPrevious}
               canGoBack={canGoBack}
               onDraft={setDraft}

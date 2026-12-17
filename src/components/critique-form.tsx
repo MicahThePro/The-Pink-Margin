@@ -35,9 +35,6 @@ export function CritiqueForm({
   const [like, setLike] = useState(draft.like);
   const [dislike, setDislike] = useState(draft.dislike);
   const [error, setError] = useState<string | null>(null);
-  const [armed, setArmed] = useState(false);
-
-  const notesDirty = like.trim().length > 0 || dislike.trim().length > 0;
 
   function file() {
     const liked = like.trim();
@@ -68,10 +65,6 @@ export function CritiqueForm({
   }
 
   function skip() {
-    if (notesDirty && !armed) {
-      setArmed(true);
-      return;
-    }
     onSkip();
   }
 
@@ -98,12 +91,9 @@ export function CritiqueForm({
           disabled={busy}
           className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink disabled:opacity-50"
         >
-          {busy ? "Hang on…" : armed ? "Drop these notes" : "Next one"}
+          {busy ? "Hang on…" : "Next one"}
         </button>
       </div>
-      {armed && (
-        <p className="text-xs leading-5 text-muted">Next one drops what you wrote.</p>
-      )}
       <ScorePicker
         score={score}
         onChange={(next) => {
