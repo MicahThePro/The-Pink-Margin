@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { imageSrc } from "@/lib/image-src";
-import type { Piece } from "@/lib/piece";
+import { artistLabel, type Piece } from "@/lib/piece";
 
 function OutLink({ href, children }: { href: string; children: string }) {
   return (
@@ -21,15 +21,15 @@ function OutLink({ href, children }: { href: string; children: string }) {
 export function PieceFrame({
   piece,
   onBroken,
+  onReady,
 }: {
   piece: Piece;
   onBroken: () => void;
+  onReady: () => void;
 }) {
   const [ready, setReady] = useState(false);
-  const alt =
-    piece.artist === "Unknown artist"
-      ? "Fanart of Natsuki"
-      : `Fanart of Natsuki by ${piece.artist}`;
+  const name = artistLabel(piece.artist);
+  const alt = name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`;
 
   const ratio = piece.width > 0 && piece.height > 0 ? piece.width / piece.height : 1;
 
@@ -45,7 +45,10 @@ export function PieceFrame({
           alt={alt}
           referrerPolicy="no-referrer"
           decoding="async"
-          onLoad={() => setReady(true)}
+          onLoad={() => {
+            setReady(true);
+            onReady();
+          }}
           onError={onBroken}
           className={clsx(
             "absolute inset-0 h-full w-full object-contain transition-opacity duration-200",
@@ -54,12 +57,12 @@ export function PieceFrame({
         />
         {!ready && (
           <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-muted">
-            Loading the file…
+            Still loading…
           </p>
         )}
       </div>
       <figcaption className="flex items-center justify-between gap-2 px-1 pt-1.5">
-        <p className="min-w-0 truncate text-sm font-medium">{piece.artist}</p>
+        <p className="min-w-0 truncate text-sm font-medium">{name}</p>
         <p className="flex shrink-0 items-center gap-2 text-xs text-muted">
           {piece.originLabel &&
             (piece.originUrl ? (

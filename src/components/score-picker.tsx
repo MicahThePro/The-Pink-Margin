@@ -17,7 +17,7 @@ export function ScorePicker({
       <div className="mb-1.5 flex items-center justify-between gap-3">
         <p className="text-sm font-medium">
           Score
-          <span className="ml-2 font-normal text-muted">Optional</span>
+          <span className="ml-2 font-normal text-muted">if you want</span>
         </p>
         <p className="text-sm tabular-nums text-muted">
           {score ?? "–"}
@@ -26,7 +26,7 @@ export function ScorePicker({
       </div>
       <div
         role="radiogroup"
-        aria-label="Optional score out of 10. Leave blank to skip."
+        aria-label="Score out of 10, if you want one. Leave it blank to skip."
         className="grid grid-cols-5 gap-1"
       >
         {Array.from({ length: 10 }, (_, index) => {
@@ -38,7 +38,7 @@ export function ScorePicker({
               type="button"
               role="radio"
               aria-checked={score === n}
-              aria-label={score === n ? `Clear ${n} out of 10` : `${n} out of 10`}
+              aria-label={score === n ? `Clear ${n} out of 10` : `Give it a ${n} out of 10`}
               onPointerEnter={(event) => {
                 if (event.pointerType === "mouse") setHover(n);
               }}

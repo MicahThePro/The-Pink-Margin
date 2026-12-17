@@ -289,7 +289,7 @@ async function loadBatch(): Promise<Piece[]> {
 async function refill() {
   const pieces = await loadBatch();
   if (pieces.length === 0) {
-    throw new Error("No general-rated pieces came back. Try again.");
+    throw new Error("Nothing came back. Try again.");
   }
   deck = shuffle(pieces);
 }
@@ -299,11 +299,11 @@ export async function drawFreshPiece(): Promise<Piece> {
   try {
     const pieces = shuffle(await loadBatch());
     const piece = pieces[0];
-    if (!piece) throw new Error("No general-rated pieces came back. Try again.");
+    if (!piece) throw new Error("Nothing came back. Try again.");
     return piece;
   } catch (error) {
     if (error instanceof Error && /Try again\.$/.test(error.message)) throw error;
-    throw new Error("The art index didn't answer. Try again.");
+    throw new Error("Couldn't get a piece. Try again.");
   }
 }
 
@@ -318,9 +318,9 @@ export async function drawPiece(): Promise<Piece> {
         return piece;
       }
     }
-    throw new Error("Couldn't find a new piece. Try again.");
+    throw new Error("Couldn't find a new one. Try again.");
   } catch (error) {
     if (error instanceof Error && /Try again\.$/.test(error.message)) throw error;
-    throw new Error("The art index didn't answer. Try again.");
+    throw new Error("Couldn't get a piece. Try again.");
   }
 }

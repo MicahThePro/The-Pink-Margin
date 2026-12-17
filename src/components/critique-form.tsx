@@ -34,11 +34,11 @@ export function CritiqueForm({
     const liked = like.trim();
     const disliked = dislike.trim();
     if (liked.length === 0 || disliked.length === 0) {
-      setError("Write what you like and what you dislike. The score can stay blank.");
+      setError("Say what you like and what you don't. The score can stay blank.");
       return;
     }
     if (liked.length > 400 || disliked.length > 400) {
-      setError("Keep each note to 400 characters.");
+      setError("Keep each note under 400 characters.");
       return;
     }
     setError(null);
@@ -80,15 +80,15 @@ export function CritiqueForm({
         disabled={busy}
         className="h-11 rounded-lg border border-line bg-card px-4 text-sm font-medium text-ink disabled:opacity-50"
       >
-        {busy ? "Pulling…" : armed ? "Discard and pull another" : "Another piece"}
+        {busy ? "Hang on…" : armed ? "Drop these notes" : "Next one"}
       </button>
       {armed && (
-        <p className="text-xs leading-5 text-muted">Pulling another piece drops these notes.</p>
+        <p className="text-xs leading-5 text-muted">Next one drops what you wrote.</p>
       )}
       <ScorePicker score={score} onChange={setScore} />
       <label className="block">
         <span className="flex items-baseline justify-between gap-3 text-sm font-medium">
-          What I like
+          I like
           <span className="tabular-nums text-xs text-muted">{like.trim().length}/400</span>
         </span>
         <textarea
@@ -96,14 +96,14 @@ export function CritiqueForm({
           maxLength={400}
           rows={2}
           autoComplete="off"
-          placeholder="The ribbon, the light"
+          placeholder="the ribbon, the light"
           className={fieldClass}
           onChange={(event) => setLike(event.target.value)}
         />
       </label>
       <label className="block">
         <span className="flex items-baseline justify-between gap-3 text-sm font-medium">
-          What I dislike
+          I don't like
           <span className="tabular-nums text-xs text-muted">{dislike.trim().length}/400</span>
         </span>
         <textarea
@@ -111,7 +111,7 @@ export function CritiqueForm({
           maxLength={400}
           rows={2}
           autoComplete="off"
-          placeholder="The hands, the background"
+          placeholder="the hands, the background"
           className={fieldClass}
           onChange={(event) => setDislike(event.target.value)}
         />
@@ -127,7 +127,7 @@ export function CritiqueForm({
         disabled={busy}
         className="h-11 rounded-lg bg-stamp px-4 text-sm font-medium text-on-stamp disabled:opacity-50"
       >
-        {busy ? "Pulling…" : "File on the shelf"}
+        {busy ? "Hang on…" : "Save to the shelf"}
       </button>
     </form>
   );

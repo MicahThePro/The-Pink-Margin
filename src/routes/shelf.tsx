@@ -4,11 +4,12 @@ import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { imageSrc } from "@/lib/image-src";
+import { artistLabel } from "@/lib/piece";
 import { removeReview, useReviews, type Review } from "@/lib/reviews";
 
 export const Route = createFileRoute("/shelf")({
   head: () => ({
-    meta: [{ title: "Shelf · The Pink Margin" }],
+    meta: [{ title: "Shelf · Natsuki notes" }],
   }),
   component: ShelfPage,
 });
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/shelf")({
 type Sort = "new" | "high" | "low";
 
 const sorts: { id: Sort; label: string }[] = [
-  { id: "new", label: "Newest" },
+  { id: "new", label: "Latest" },
   { id: "high", label: "Highest" },
   { id: "low", label: "Lowest" },
 ];
@@ -58,7 +59,7 @@ function ShelfPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "pink-margin-notes.json";
+    link.download = "natsuki-notes.json";
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -72,15 +73,15 @@ function ShelfPage() {
             <h1 className="font-display text-3xl tracking-tight">Shelf</h1>
             <p className="mt-1 text-sm text-muted">
               {reviews.length === 0
-                ? "Nothing filed yet."
+                ? "No notes yet."
                 : average === null
-                  ? `${reviews.length} filed · no scores`
-                  : `${reviews.length} filed · ${average} average`}
+                  ? `${reviews.length} ${reviews.length === 1 ? "note" : "notes"}, no scores`
+                  : `${reviews.length} ${reviews.length === 1 ? "note" : "notes"}, averaging ${average}`}
             </p>
           </div>
           {reviews.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex gap-2" role="group" aria-label="Sort notes">
+              <div className="flex gap-2" role="group" aria-label="Sort these notes">
                 {sorts.map((option) => (
                   <button
                     key={option.id}
@@ -103,7 +104,7 @@ function ShelfPage() {
                 onClick={download}
                 className="h-11 rounded-full border border-line bg-card px-4 text-sm text-ink"
               >
-                Download notes
+                Download a copy
               </button>
             </div>
           )}
@@ -111,9 +112,9 @@ function ShelfPage() {
 
         {reviews.length === 0 ? (
           <div className="mt-8 border border-line bg-card px-6 py-16 text-center">
-            <p className="font-display text-2xl tracking-tight">The shelf is empty.</p>
+            <p className="font-display text-2xl tracking-tight">Nothing on the shelf yet.</p>
             <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-              Write a note on the desk. Leave the score blank if you want. The note lands here.
+              Write a note on a piece. Skip the score if you want. It shows up here.
             </p>
           </div>
         ) : (
@@ -125,7 +126,7 @@ function ShelfPage() {
             ))}
           </ul>
         )}
-        <p className="mt-8 text-sm text-muted">Saved in this browser, not an account.</p>
+        <p className="mt-8 text-sm text-muted">Saved in this browser only.</p>
       </main>
     </div>
   );
@@ -154,18 +155,18 @@ function NoteCard({ review }: { review: Review }) {
           <p className="font-display text-3xl leading-none tabular-nums">
             {review.score ?? "–"}
             <span className="ml-1 text-base text-muted">
-              {review.score === null ? "unrated" : "/10"}
+              {review.score === null ? "no score" : "/10"}
             </span>
           </p>
           <p className="text-sm text-muted">{when}</p>
         </div>
-        <p className="text-sm text-muted">{review.artist}</p>
+        <p className="text-sm text-muted">{artistLabel(review.artist)}</p>
         <p className="text-sm leading-6">
-          <span className="font-medium">Like. </span>
+          <span className="font-medium">Liked. </span>
           {review.like}
         </p>
         <p className="text-sm leading-6">
-          <span className="font-medium">Dislike. </span>
+          <span className="font-medium">Didn't like. </span>
           {review.dislike}
         </p>
         <div className="mt-auto flex items-center justify-between gap-3 pt-2">
@@ -186,7 +187,7 @@ function NoteCard({ review }: { review: Review }) {
             }}
             className="h-11 px-2 text-sm text-muted"
           >
-            {confirm ? "Confirm remove" : "Remove"}
+            {confirm ? "Yes, remove it" : "Remove"}
           </button>
         </div>
       </div>

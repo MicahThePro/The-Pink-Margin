@@ -3,7 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "The Pink Margin";
+const APP_NAME = "Natsuki notes";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Pull one general-rated Natsuki fanart piece, optionally score it out of ten, and file what you like and what you don't.",
+          "Look at a piece of Natsuki fanart, score it if you want, and write what you like and what you don't.",
       },
       { name: "theme-color", content: "#f3ecdf" },
     ],

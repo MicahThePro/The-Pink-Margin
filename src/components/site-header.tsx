@@ -24,15 +24,15 @@ export function SiteHeader({
       >
         <Link to="/" className="min-w-0 rounded-md">
           <p className="truncate font-display text-lg leading-none tracking-tight">
-            The <span className="text-stamp">Pink</span> Margin
+            Natsuki <span className="text-stamp">notes</span>
           </p>
-          <p className="mt-1 truncate text-xs text-muted">Score if you want. Notes stay here.</p>
+          <p className="mt-1 truncate text-xs text-muted">Score's optional. Notes stay here.</p>
         </Link>
         <Link
           to={onShelf ? "/" : "/shelf"}
           className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink"
         >
-          {onShelf ? "The desk" : "Shelf"}
+          {onShelf ? "This one" : "Shelf"}
           {!onShelf && <span className="tabular-nums text-muted">{reviews.length}</span>}
         </Link>
       </div>
