@@ -3,6 +3,15 @@ import { createPortal } from "react-dom";
 
 const KEY = "pink-margin.heads-up.v2";
 
+export function showNoteAgain() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Private mode can refuse the write. Reload anyway.
+  }
+  window.location.reload();
+}
+
 function dismissed(): boolean {
   try {
     return localStorage.getItem(KEY) === "1";

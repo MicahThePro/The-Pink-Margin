@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx";
-import { HeadsUp } from "@/components/heads-up";
+import { HeadsUp, showNoteAgain } from "@/components/heads-up";
 import { useReviews } from "@/lib/reviews";
 
 export function SiteHeader({
@@ -36,6 +36,20 @@ export function SiteHeader({
           {onShelf ? "This one" : "Shelf"}
           {!onShelf && <span className="tabular-nums text-muted">{reviews.length}</span>}
         </Link>
+      </div>
+      <div
+        className={clsx(
+          "mx-auto pb-2",
+          bleed ? "px-3 lg:px-8" : "max-w-6xl px-3 sm:px-6",
+        )}
+      >
+        <button
+          type="button"
+          onClick={showNoteAgain}
+          className="h-11 w-full rounded-lg border border-line bg-card px-4 text-sm font-medium text-ink"
+        >
+          Show the note again
+        </button>
       </div>
       <HeadsUp />
     </header>
