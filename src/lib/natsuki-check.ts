@@ -11,15 +11,34 @@ type Memory = {
   yes: string[];
 };
 
+function ids(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id) => typeof id === "string") : [];
+}
+
+// Older visits stored nos in this key. Drop those once so a reload shows them again.
+// Later nos stay. Shelf and drafts live under other keys.
+function wipeOldNos() {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const raw = localStorage.getItem(KEY);
+    const parsed = raw ? (JSON.parse(raw) as { version?: number; no?: unknown; yes?: unknown; wiped?: unknown }) : null;
+    if (parsed?.version === 1 && parsed.wiped === 1) return;
+    const yes = parsed?.version === 1 ? ids(parsed.yes) : [];
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, wiped: 1, no: [], yes }));
+  } catch {
+    // Private mode can refuse the write. This visit still shows the pictures.
+  }
+}
+
+wipeOldNos();
+
 function read(): Memory {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { no: [], yes: [] };
-    const parsed = JSON.parse(raw) as { version?: number; no?: unknown; yes?: unknown };
-    if (parsed.version !== 1) return { no: [], yes: [] };
-    const no = Array.isArray(parsed.no) ? parsed.no.filter((id) => typeof id === "string") : [];
-    const yes = Array.isArray(parsed.yes) ? parsed.yes.filter((id) => typeof id === "string") : [];
-    return { no, yes };
+    const parsed = JSON.parse(raw) as { version?: number; no?: unknown; yes?: unknown; wiped?: unknown };
+    if (parsed.version !== 1 || parsed.wiped !== 1) return { no: [], yes: ids(parsed.yes) };
+    return { no: ids(parsed.no), yes: ids(parsed.yes) };
   } catch {
     return { no: [], yes: [] };
   }
@@ -27,7 +46,7 @@ function read(): Memory {
 
 function write(memory: Memory) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ version: 1, no: memory.no, yes: memory.yes }));
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, wiped: 1, no: memory.no, yes: memory.yes }));
   } catch {
     // Private mode can refuse the write. This visit still skips the picture.
   }
