@@ -6,7 +6,14 @@ import { PieceFrame } from "@/components/piece-frame";
 import { SiteHeader } from "@/components/site-header";
 import type { Piece } from "@/lib/piece";
 import { fetchNextPiece } from "@/lib/fetch-piece";
-import { isRejected, questionSettled, sayNo, sayYes } from "@/lib/natsuki-check";
+import {
+  hiddenForEveryone,
+  isRejected,
+  publishRejection,
+  questionSettled,
+  sayNo,
+  sayYes,
+} from "@/lib/natsuki-check";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
 import { addReview, type Review } from "@/lib/reviews";
 
@@ -24,8 +31,12 @@ function Desk() {
   const swapLock = useRef(false);
   const search = useRef(0);
   const alive = useRef(true);
+  const [canGoBack, setCanGoBack] = useState(false);
+  const trail = useRef<{ piece: Piece; draft: Draft }[]>([]);
+  const pieceRef = useRef<Piece | null>(null);
   const pieceId = useRef<number | null>(null);
   const draftRef = useRef(draft);
+  pieceRef.current = piece;
   pieceId.current = piece?.postId ?? null;
   draftRef.current = draft;
 
@@ -54,17 +65,39 @@ function Desk() {
     setDraft(nextDraft);
   }
 
+  function rememberVisit() {
+    const current = pieceRef.current;
+    if (!current || isRejected(current)) return;
+    trail.current.push({ piece: current, draft: { ...draftRef.current } });
+    setCanGoBack(true);
+  }
+
+  function onPrevious() {
+    while (trail.current.length > 0) {
+      const prev = trail.current.pop();
+      setCanGoBack(trail.current.length > 0);
+      if (!prev || isRejected(prev.piece)) continue;
+      adopt(prev.piece, prev.draft);
+      return;
+    }
+    setCanGoBack(false);
+  }
+
   async function loadNext(clearsNotice: boolean) {
     setLoading(true);
     if (clearsNotice) setNotice(null);
     const next = await takePiece(pieceId.current, () => !alive.current);
-    if (next) adopt(next, EMPTY_DRAFT);
+    if (next) {
+      rememberVisit();
+      adopt(next, EMPTY_DRAFT);
+    }
     setLoading(false);
   }
 
   async function onNotNatsuki() {
     if (!piece || swapLock.current) return;
     sayNo(piece);
+    await publishRejection(piece);
     swapLock.current = true;
     const kept = draftRef.current;
     const failedId = piece.postId;
@@ -107,16 +140,14 @@ function Desk() {
     alive.current = true;
     let cancel = false;
     const saved = readPlace();
-    if (saved && !isRejected(saved.piece)) {
-      adopt(saved.piece, saved.draft);
-      setLoading(false);
-      return () => {
-        cancel = true;
-        alive.current = false;
-      };
-    }
     const kept = saved?.draft ?? EMPTY_DRAFT;
     void (async () => {
+      if (saved && !isRejected(saved.piece) && !(await hiddenForEveryone(saved.piece))) {
+        if (cancel) return;
+        adopt(saved.piece, saved.draft);
+        setLoading(false);
+        return;
+      }
       const next = await takePiece(saved?.piece.postId ?? null, () => cancel);
       if (cancel) return;
       if (next) adopt(next, kept);
@@ -168,13 +199,15 @@ function Desk() {
           </div>
           {piece && (
             <CritiqueForm
-              key={piece.postId}
+              key={`${piece.sourceName}:${piece.postId}`}
               piece={piece}
               draft={draft}
               busy={loading}
               notice={notice}
               onFile={onFile}
               onSkip={() => void loadNext(true)}
+              onPrevious={onPrevious}
+              canGoBack={canGoBack}
               onDraft={setDraft}
               className={clsx(
                 "lg:max-h-full lg:w-96 lg:self-start lg:overflow-y-auto",

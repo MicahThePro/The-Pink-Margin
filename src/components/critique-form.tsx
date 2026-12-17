@@ -15,6 +15,8 @@ export function CritiqueForm({
   notice,
   onFile,
   onSkip,
+  onPrevious,
+  canGoBack,
   onDraft,
   className,
 }: {
@@ -24,6 +26,8 @@ export function CritiqueForm({
   notice: string | null;
   onFile: (review: Review) => void;
   onSkip: () => void;
+  onPrevious: () => void;
+  canGoBack: boolean;
   onDraft: (draft: Draft) => void;
   className?: string;
 }) {
@@ -79,14 +83,24 @@ export function CritiqueForm({
         if (!busy) file();
       }}
     >
-      <button
-        type="button"
-        onClick={skip}
-        disabled={busy}
-        className="h-11 rounded-lg border border-line bg-card px-4 text-sm font-medium text-ink disabled:opacity-50"
-      >
-        {busy ? "Hang on…" : armed ? "Drop these notes" : "Next one"}
-      </button>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onPrevious}
+          disabled={busy || !canGoBack}
+          className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink disabled:opacity-50"
+        >
+          Previous one
+        </button>
+        <button
+          type="button"
+          onClick={skip}
+          disabled={busy}
+          className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink disabled:opacity-50"
+        >
+          {busy ? "Hang on…" : armed ? "Drop these notes" : "Next one"}
+        </button>
+      </div>
       {armed && (
         <p className="text-xs leading-5 text-muted">Next one drops what you wrote.</p>
       )}

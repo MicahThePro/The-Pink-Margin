@@ -7,5 +7,11 @@
     "traces": {
       "enabled": true
     }
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "REJECTED",
+      "id": "d9251320e6fe42fa9365106a059cd2c3"
+    }
+  ]
 }

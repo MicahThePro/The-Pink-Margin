@@ -50,10 +50,45 @@ export function sayYes(piece: Pick<Piece, "sourceName" | "postId">) {
   write(memory);
 }
 
+function apiOrigin(): string {
+  const raw = import.meta.env.VITE_API_ORIGIN;
+  if (!raw) return "";
+  return raw.replace(/\/$/, "");
+}
+
 export function sayNo(piece: Pick<Piece, "sourceName" | "postId">) {
   const key = pieceKey(piece);
   const memory = read();
   if (!memory.no.includes(key)) memory.no.push(key);
   memory.yes = memory.yes.filter((id) => id !== key);
   write(memory);
+}
+
+export async function publishRejection(piece: Pick<Piece, "sourceName" | "postId">) {
+  const origin = apiOrigin();
+  if (!origin) return;
+  try {
+    await fetch(`${origin}/api/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceName: piece.sourceName, postId: piece.postId }),
+    });
+  } catch {
+    // This browser already hid the picture. The shared list updates on the next try.
+  }
+}
+
+export async function hiddenForEveryone(piece: Pick<Piece, "sourceName" | "postId">): Promise<boolean> {
+  const origin = apiOrigin();
+  if (!origin) return false;
+  try {
+    const response = await fetch(
+      `${origin}/api/reject?sourceName=${encodeURIComponent(piece.sourceName)}&postId=${piece.postId}`,
+    );
+    if (!response.ok) return false;
+    const body = (await response.json()) as { hidden?: boolean };
+    return body.hidden === true;
+  } catch {
+    return false;
+  }
 }

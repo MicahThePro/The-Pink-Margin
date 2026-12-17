@@ -293,10 +293,12 @@ async function refill() {
 }
 
 /** One piece with no shared deck, so a Worker isolate cannot mix requests. */
-export async function drawFreshPiece(): Promise<Piece> {
-  const piece = shuffle(await loadBatch())[0];
-  if (!piece) throw new Error("empty");
-  return piece;
+export async function drawFreshPiece(blocked?: (piece: Piece) => boolean): Promise<Piece> {
+  for (let round = 0; round < 4; round++) {
+    const piece = shuffle(await loadBatch()).find((item) => !blocked?.(item));
+    if (piece) return piece;
+  }
+  throw new Error("empty");
 }
 
 export async function drawPiece(): Promise<Piece> {
