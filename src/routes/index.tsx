@@ -6,6 +6,7 @@ import { PieceFrame } from "@/components/piece-frame";
 import { SiteHeader } from "@/components/site-header";
 import type { Piece } from "@/lib/piece";
 import { fetchNextPiece } from "@/lib/fetch-piece";
+import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
 import { addReview, type Review } from "@/lib/reviews";
 
 export const Route = createFileRoute("/")({
@@ -16,6 +17,7 @@ const ROUND = 24;
 
 function Desk() {
   const [piece, setPiece] = useState<Piece | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
   const swapLock = useRef(false);
@@ -44,11 +46,16 @@ function Desk() {
     return null;
   }
 
+  function adopt(next: Piece, nextDraft: Draft) {
+    setPiece(next);
+    setDraft(nextDraft);
+  }
+
   async function loadNext(clearsNotice: boolean) {
     setLoading(true);
     if (clearsNotice) setNotice(null);
     const next = await takePiece(pieceId.current, () => !alive.current);
-    if (next) setPiece(next);
+    if (next) adopt(next, EMPTY_DRAFT);
     setLoading(false);
   }
 
@@ -69,18 +76,32 @@ function Desk() {
       swapLock.current = false;
       return;
     }
-    if (next) setPiece(next);
+    if (next) adopt(next, EMPTY_DRAFT);
     setLoading(false);
     swapLock.current = false;
   }
 
   useEffect(() => {
+    if (!piece) return;
+    writePlace({ piece, draft });
+  }, [piece, draft]);
+
+  useEffect(() => {
     alive.current = true;
     let cancel = false;
+    const saved = readPlace();
+    if (saved) {
+      adopt(saved.piece, saved.draft);
+      setLoading(false);
+      return () => {
+        cancel = true;
+        alive.current = false;
+      };
+    }
     void (async () => {
       const next = await takePiece(null, () => cancel);
       if (cancel) return;
-      if (next) setPiece(next);
+      if (next) adopt(next, EMPTY_DRAFT);
       setLoading(false);
     })();
     return () => {
@@ -128,10 +149,12 @@ function Desk() {
             <CritiqueForm
               key={piece.postId}
               piece={piece}
+              draft={draft}
               busy={loading}
               notice={notice}
               onFile={onFile}
               onSkip={() => void loadNext(true)}
+              onDraft={setDraft}
               className={clsx(
                 "lg:max-h-full lg:w-96 lg:self-start lg:overflow-y-auto",
                 "lg:border lg:border-line lg:bg-card lg:p-4",
