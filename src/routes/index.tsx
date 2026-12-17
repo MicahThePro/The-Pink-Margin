@@ -12,31 +12,34 @@ export const Route = createFileRoute("/")({
   component: Desk,
 });
 
-const FETCH_CAP = 8;
+const ROUND = 24;
 
 function Desk() {
   const [piece, setPiece] = useState<Piece | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const misses = useRef(0);
   const swapLock = useRef(false);
+  const search = useRef(0);
+  const alive = useRef(true);
   const pieceId = useRef<number | null>(null);
   pieceId.current = piece?.postId ?? null;
 
   async function takePiece(avoid: number | null, stopped: () => boolean): Promise<Piece | null> {
-    while (misses.current < FETCH_CAP) {
-      if (stopped()) return null;
-      try {
-        const candidate = await fetchNextPiece();
+    let skip = avoid;
+    while (!stopped()) {
+      for (let tried = 0; tried < ROUND; tried++) {
         if (stopped()) return null;
-        if (avoid !== null && candidate.postId === avoid) {
-          misses.current += 1;
-          continue;
+        try {
+          const candidate = await fetchNextPiece();
+          if (stopped()) return null;
+          if (skip !== null && candidate.postId === skip) continue;
+          return candidate;
+        } catch {
+          // Unusable response. The next try is the same as this one.
         }
-        return candidate;
-      } catch {
-        misses.current += 1;
       }
+      skip = null;
+      await new Promise((resolve) => setTimeout(resolve, 400));
     }
     return null;
   }
@@ -44,35 +47,35 @@ function Desk() {
   async function loadNext(clearsNotice: boolean) {
     setLoading(true);
     if (clearsNotice) setNotice(null);
-    const next = await takePiece(pieceId.current, () => false);
+    const next = await takePiece(pieceId.current, () => !alive.current);
     if (next) setPiece(next);
     setLoading(false);
   }
 
   function onImageReady() {
-    misses.current = 0;
+    search.current += 1;
+    swapLock.current = false;
+    setLoading(false);
   }
 
   async function onImageBroken() {
     if (swapLock.current) return;
     swapLock.current = true;
-    misses.current += 1;
+    const token = ++search.current;
     const failedId = pieceId.current;
-    if (misses.current >= FETCH_CAP) {
-      setPiece(null);
-      setLoading(false);
+    setLoading(true);
+    const next = await takePiece(failedId, () => !alive.current || search.current !== token);
+    if (search.current !== token) {
       swapLock.current = false;
       return;
     }
-    setLoading(true);
-    const next = await takePiece(failedId, () => false);
     if (next) setPiece(next);
-    else setPiece(null);
     setLoading(false);
     swapLock.current = false;
   }
 
   useEffect(() => {
+    alive.current = true;
     let cancel = false;
     void (async () => {
       const next = await takePiece(null, () => cancel);
@@ -82,6 +85,7 @@ function Desk() {
     })();
     return () => {
       cancel = true;
+      alive.current = false;
     };
   }, []);
 

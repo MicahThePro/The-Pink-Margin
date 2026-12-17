@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { imageSrc } from "@/lib/image-src";
 import { artistLabel, type Piece } from "@/lib/piece";
 
@@ -28,7 +28,15 @@ export function PieceFrame({
   onReady: () => void;
 }) {
   const [ready, setReady] = useState(false);
+  const brokenRef = useRef(onBroken);
+  brokenRef.current = onBroken;
   const name = artistLabel(piece.artist);
+
+  useEffect(() => {
+    if (ready) return;
+    const timer = window.setTimeout(() => brokenRef.current(), 20000);
+    return () => window.clearTimeout(timer);
+  }, [ready, piece.imageUrl]);
   const alt = name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`;
 
   const ratio = piece.width > 0 && piece.height > 0 ? piece.width / piece.height : 1;
