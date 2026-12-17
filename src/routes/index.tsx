@@ -9,13 +9,15 @@ import { fetchNextPiece } from "@/lib/fetch-piece";
 import {
   hiddenForEveryone,
   isRejected,
+  pieceKey,
   publishRejection,
   questionSettled,
   sayNo,
   sayYes,
 } from "@/lib/natsuki-check";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
-import { addReview, isOnShelf, type Review } from "@/lib/reviews";
+import { addReview, isOnShelf, shelfPieces, type Review } from "@/lib/reviews";
+import { skipFreshPiece } from "@/lib/skip-fresh";
 
 export const Route = createFileRoute("/")({
   component: Desk,
@@ -34,6 +36,8 @@ function Desk() {
   const [canGoBack, setCanGoBack] = useState(false);
   const back = useRef<{ piece: Piece; draft: Draft }[]>([]);
   const forward = useRef<{ piece: Piece; draft: Draft }[]>([]);
+  const seenOnShelf = useRef(new Set<string>());
+  const released = useRef(new Set<string>());
   const pieceRef = useRef<Piece | null>(null);
   const pieceId = useRef<number | null>(null);
   const draftRef = useRef(draft);
@@ -50,6 +54,7 @@ function Desk() {
           const candidate = await fetchNextPiece();
           if (stopped()) return null;
           if (isRejected(candidate) || (skip !== null && candidate.postId === skip)) continue;
+          if (skipFreshPiece(candidate, shelfPieces(), scoredKeys(), released.current)) continue;
           return candidate;
         } catch {
           // Unusable response. The next try is the same as this one.
@@ -59,6 +64,30 @@ function Desk() {
       await new Promise((resolve) => setTimeout(resolve, 400));
     }
     return null;
+  }
+
+  function rememberShelf() {
+    const now = new Set(shelfPieces().map((item) => pieceKey(item)));
+    for (const key of seenOnShelf.current) {
+      if (!now.has(key)) released.current.add(key);
+    }
+    for (const key of now) {
+      seenOnShelf.current.add(key);
+      released.current.delete(key);
+    }
+  }
+
+  function scoredKeys(): Set<string> {
+    rememberShelf();
+    const keys = new Set<string>();
+    const add = (item: Piece | null, itemDraft: Draft | null) => {
+      if (!item || !itemDraft || itemDraft.score === null) return;
+      keys.add(pieceKey(item));
+    };
+    add(pieceRef.current, draftRef.current);
+    for (const visit of back.current) add(visit.piece, visit.draft);
+    for (const visit of forward.current) add(visit.piece, visit.draft);
+    return keys;
   }
 
   function adopt(next: Piece, nextDraft: Draft) {
