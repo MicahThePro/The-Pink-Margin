@@ -5,97 +5,81 @@ import { CritiqueForm } from "@/components/critique-form";
 import { PieceFrame } from "@/components/piece-frame";
 import { SiteHeader } from "@/components/site-header";
 import type { Piece } from "@/lib/piece";
-import { fetchNextPiece, PIECE_ERROR, pieceError } from "@/lib/fetch-piece";
+import { fetchNextPiece } from "@/lib/fetch-piece";
 import { addReview, type Review } from "@/lib/reviews";
 
 export const Route = createFileRoute("/")({
   component: Desk,
 });
 
-const IMAGE_TRIES = 4;
-const NOTHING_TO_SHOW = "Couldn't get a picture. Try again.";
+const FETCH_CAP = 8;
 
 function Desk() {
   const [piece, setPiece] = useState<Piece | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const imageTries = useRef(0);
+  const misses = useRef(0);
   const swapLock = useRef(false);
   const pieceId = useRef<number | null>(null);
   pieceId.current = piece?.postId ?? null;
 
+  async function takePiece(avoid: number | null, stopped: () => boolean): Promise<Piece | null> {
+    while (misses.current < FETCH_CAP) {
+      if (stopped()) return null;
+      try {
+        const candidate = await fetchNextPiece();
+        if (stopped()) return null;
+        if (avoid !== null && candidate.postId === avoid) {
+          misses.current += 1;
+          continue;
+        }
+        return candidate;
+      } catch {
+        misses.current += 1;
+      }
+    }
+    return null;
+  }
+
   async function loadNext(clearsNotice: boolean) {
     setLoading(true);
-    setError(null);
     if (clearsNotice) setNotice(null);
-    try {
-      const next = await fetchNextPiece();
-      setPiece(next);
-    } catch (err) {
-      setError(pieceError(err instanceof Error ? err.message : PIECE_ERROR));
-    } finally {
-      setLoading(false);
-    }
+    const next = await takePiece(pieceId.current, () => false);
+    if (next) setPiece(next);
+    setLoading(false);
   }
 
   function onImageReady() {
-    imageTries.current = 0;
+    misses.current = 0;
   }
 
   async function onImageBroken() {
     if (swapLock.current) return;
     swapLock.current = true;
-    imageTries.current += 1;
-    if (imageTries.current >= IMAGE_TRIES) {
-      swapLock.current = false;
+    misses.current += 1;
+    const failedId = pieceId.current;
+    if (misses.current >= FETCH_CAP) {
       setPiece(null);
       setLoading(false);
-      setError(NOTHING_TO_SHOW);
+      swapLock.current = false;
       return;
     }
-
-    const failedId = pieceId.current;
     setLoading(true);
-    setError(null);
-    try {
-      let next: Piece | null = null;
-      for (let pull = 0; pull < 3; pull++) {
-        const candidate = await fetchNextPiece();
-        if (candidate.postId !== failedId) {
-          next = candidate;
-          break;
-        }
-      }
-      if (!next) {
-        setPiece(null);
-        setError(NOTHING_TO_SHOW);
-        return;
-      }
-      setPiece(next);
-    } catch (err) {
-      setPiece(null);
-      setError(pieceError(err instanceof Error ? err.message : NOTHING_TO_SHOW));
-    } finally {
-      swapLock.current = false;
-      setLoading(false);
-    }
+    const next = await takePiece(failedId, () => false);
+    if (next) setPiece(next);
+    else setPiece(null);
+    setLoading(false);
+    swapLock.current = false;
   }
 
   useEffect(() => {
     let cancel = false;
-    fetchNextPiece()
-      .then((next) => {
-        if (!cancel) setPiece(next);
-      })
-      .catch((err: unknown) => {
-        if (!cancel) {
-          setError(pieceError(err instanceof Error ? err.message : PIECE_ERROR));
-        }
-      })
-      .finally(() => {
-        if (!cancel) setLoading(false);
-      });
+    void (async () => {
+      const next = await takePiece(null, () => cancel);
+      if (cancel) return;
+      if (next) setPiece(next);
+      setLoading(false);
+    })();
     return () => {
       cancel = true;
     };
@@ -122,7 +106,7 @@ function Desk() {
               {!piece && (
                 <div className="flex h-[calc(100dvh-12.75rem)] w-full flex-col border border-line bg-card p-1.5 lg:h-auto lg:min-h-0 lg:flex-1">
                   <div className="stage flex items-center justify-center bg-paper-deep px-4 text-center">
-                    <p className="text-sm text-muted">{error ? error : "Getting one…"}</p>
+                    <p className="text-sm text-muted">Getting one…</p>
                   </div>
                 </div>
               )}
@@ -135,23 +119,6 @@ function Desk() {
                 />
               )}
             </section>
-            {error && piece && (
-              <p className="text-sm text-stamp" role="alert">
-                {error}
-              </p>
-            )}
-            {!piece && error && (
-              <button
-                type="button"
-                onClick={() => {
-                  imageTries.current = 0;
-                  void loadNext(true);
-                }}
-                className="h-11 shrink-0 rounded-lg bg-stamp px-5 text-sm font-medium text-on-stamp"
-              >
-                Try that again
-              </button>
-            )}
           </div>
           {piece && (
             <CritiqueForm

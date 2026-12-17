@@ -46,7 +46,7 @@ export default {
       }
       return new Response("Not found", { status: 404 });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Couldn't get a piece. Try again.";
+      const message = error instanceof Error && error.message ? error.message : "empty";
       console.log(JSON.stringify({ level: "error", path: url.pathname, message }));
       return withCors(Response.json({ error: message }, { status: 502 }), request);
     }

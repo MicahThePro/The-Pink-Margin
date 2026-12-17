@@ -113,9 +113,6 @@ function ShelfPage() {
         {reviews.length === 0 ? (
           <div className="mt-8 border border-line bg-card px-6 py-16 text-center">
             <p className="font-display text-2xl tracking-tight">Nothing on the shelf yet.</p>
-            <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-              Write a note on a piece. Skip the score if you want. It shows up here.
-            </p>
           </div>
         ) : (
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

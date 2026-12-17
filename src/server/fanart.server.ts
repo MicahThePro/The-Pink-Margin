@@ -288,39 +288,26 @@ async function loadBatch(): Promise<Piece[]> {
 
 async function refill() {
   const pieces = await loadBatch();
-  if (pieces.length === 0) {
-    throw new Error("Nothing came back. Try again.");
-  }
+  if (pieces.length === 0) throw new Error("empty");
   deck = shuffle(pieces);
 }
 
 /** One piece with no shared deck, so a Worker isolate cannot mix requests. */
 export async function drawFreshPiece(): Promise<Piece> {
-  try {
-    const pieces = shuffle(await loadBatch());
-    const piece = pieces[0];
-    if (!piece) throw new Error("Nothing came back. Try again.");
-    return piece;
-  } catch (error) {
-    if (error instanceof Error && /Try again\.$/.test(error.message)) throw error;
-    throw new Error("Couldn't get a piece. Try again.");
-  }
+  const piece = shuffle(await loadBatch())[0];
+  if (!piece) throw new Error("empty");
+  return piece;
 }
 
 export async function drawPiece(): Promise<Piece> {
-  try {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      if (deck.length === 0) await refill();
-      while (deck.length > 0) {
-        const piece = deck.pop();
-        if (!piece || seen.includes(piece.postId)) continue;
-        remember(piece.postId);
-        return piece;
-      }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (deck.length === 0) await refill();
+    while (deck.length > 0) {
+      const piece = deck.pop();
+      if (!piece || seen.includes(piece.postId)) continue;
+      remember(piece.postId);
+      return piece;
     }
-    throw new Error("Couldn't find a new one. Try again.");
-  } catch (error) {
-    if (error instanceof Error && /Try again\.$/.test(error.message)) throw error;
-    throw new Error("Couldn't get a piece. Try again.");
   }
+  throw new Error("empty");
 }

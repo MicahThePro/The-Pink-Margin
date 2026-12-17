@@ -28,7 +28,6 @@ export function SiteHeader({
           <p className="truncate font-display text-lg leading-none tracking-tight">
             Natsuki <span className="text-stamp">notes</span>
           </p>
-          <p className="mt-1 truncate text-xs text-muted">Score's optional. Notes stay here.</p>
         </Link>
         <Link
           to={onShelf ? "/" : "/shelf"}
