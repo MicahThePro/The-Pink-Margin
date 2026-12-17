@@ -6,6 +6,7 @@ import { PieceFrame } from "@/components/piece-frame";
 import { SiteHeader } from "@/components/site-header";
 import type { Piece } from "@/lib/piece";
 import { fetchNextPiece } from "@/lib/fetch-piece";
+import { isRejected, questionSettled, sayNo, sayYes } from "@/lib/natsuki-check";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
 import { addReview, type Review } from "@/lib/reviews";
 
@@ -24,7 +25,9 @@ function Desk() {
   const search = useRef(0);
   const alive = useRef(true);
   const pieceId = useRef<number | null>(null);
+  const draftRef = useRef(draft);
   pieceId.current = piece?.postId ?? null;
+  draftRef.current = draft;
 
   async function takePiece(avoid: number | null, stopped: () => boolean): Promise<Piece | null> {
     let skip = avoid;
@@ -34,7 +37,7 @@ function Desk() {
         try {
           const candidate = await fetchNextPiece();
           if (stopped()) return null;
-          if (skip !== null && candidate.postId === skip) continue;
+          if (isRejected(candidate) || (skip !== null && candidate.postId === skip)) continue;
           return candidate;
         } catch {
           // Unusable response. The next try is the same as this one.
@@ -57,6 +60,20 @@ function Desk() {
     const next = await takePiece(pieceId.current, () => !alive.current);
     if (next) adopt(next, EMPTY_DRAFT);
     setLoading(false);
+  }
+
+  async function onNotNatsuki() {
+    if (!piece || swapLock.current) return;
+    sayNo(piece);
+    swapLock.current = true;
+    const kept = draftRef.current;
+    const failedId = piece.postId;
+    setPiece(null);
+    setLoading(true);
+    const next = await takePiece(failedId, () => !alive.current);
+    if (next) adopt(next, kept);
+    setLoading(false);
+    swapLock.current = false;
   }
 
   function onImageReady() {
@@ -90,7 +107,7 @@ function Desk() {
     alive.current = true;
     let cancel = false;
     const saved = readPlace();
-    if (saved) {
+    if (saved && !isRejected(saved.piece)) {
       adopt(saved.piece, saved.draft);
       setLoading(false);
       return () => {
@@ -98,10 +115,11 @@ function Desk() {
         alive.current = false;
       };
     }
+    const kept = saved?.draft ?? EMPTY_DRAFT;
     void (async () => {
-      const next = await takePiece(null, () => cancel);
+      const next = await takePiece(saved?.piece.postId ?? null, () => cancel);
       if (cancel) return;
-      if (next) adopt(next, EMPTY_DRAFT);
+      if (next) adopt(next, kept);
       setLoading(false);
     })();
     return () => {
@@ -137,10 +155,13 @@ function Desk() {
               )}
               {piece && (
                 <PieceFrame
-                  key={piece.postId}
+                  key={`${piece.sourceName}:${piece.postId}`}
                   piece={piece}
+                  ask={!questionSettled(piece)}
                   onBroken={() => void onImageBroken()}
                   onReady={onImageReady}
+                  onYes={() => sayYes(piece)}
+                  onNo={() => void onNotNatsuki()}
                 />
               )}
             </section>

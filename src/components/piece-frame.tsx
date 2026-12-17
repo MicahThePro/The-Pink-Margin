@@ -20,14 +20,22 @@ function OutLink({ href, children }: { href: string; children: string }) {
 
 export function PieceFrame({
   piece,
+  ask,
   onBroken,
   onReady,
+  onYes,
+  onNo,
 }: {
   piece: Piece;
+  ask: boolean;
   onBroken: () => void;
   onReady: () => void;
+  onYes: () => void;
+  onNo: () => void;
 }) {
   const [ready, setReady] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [kept, setKept] = useState(false);
   const brokenRef = useRef(onBroken);
   brokenRef.current = onBroken;
   const name = artistLabel(piece.artist);
@@ -67,6 +75,42 @@ export function PieceFrame({
           <p className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-muted">
             Still loading…
           </p>
+        )}
+        {ready && ask && !kept && (
+          <div className="absolute top-2 left-2 z-10 max-w-[calc(100%-1rem)]">
+            {!open ? (
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="h-8 rounded-full border border-line bg-card px-3 text-xs font-medium text-ink"
+              >
+                Natsuki?
+              </button>
+            ) : (
+              <div className="rounded-lg border border-line bg-card p-2">
+                <p className="text-xs leading-4 text-ink">Is this actually Natsuki?</p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKept(true);
+                      onYes();
+                    }}
+                    className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink"
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onNo}
+                    className="h-11 flex-1 rounded-lg bg-stamp px-3 text-sm font-medium text-on-stamp"
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
       <figcaption className="flex items-center justify-between gap-2 px-1 pt-1.5">
