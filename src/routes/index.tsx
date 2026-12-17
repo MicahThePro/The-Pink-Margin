@@ -109,18 +109,18 @@ function Desk() {
 
   return (
     <div className="bg-paper text-ink">
-      <div className="mx-auto flex h-dvh w-full max-w-sm flex-col lg:max-w-none">
+      <div className="mx-auto flex w-full max-w-sm flex-col lg:h-dvh lg:max-w-none">
         <SiteHeader bleed />
-        <main className="desk flex min-h-0 flex-1 flex-col gap-2 px-3 pt-2 pb-16 lg:flex-row lg:items-start lg:justify-center lg:gap-8 lg:px-8 lg:pt-6">
+        <main className="desk flex flex-col gap-2 px-3 pt-2 pb-16 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-start lg:justify-center lg:gap-8 lg:px-8 lg:pt-6">
           <div
             className={clsx(
-              "flex min-h-0 min-w-0 flex-1 flex-col gap-2",
+              "flex min-w-0 flex-col gap-2 lg:min-h-0 lg:flex-1",
               piece && "lg:w-auto lg:flex-none",
             )}
           >
-            <section className="flex min-h-0 flex-1 flex-col">
+            <section className="flex flex-col items-center lg:min-h-0 lg:flex-1 lg:items-stretch">
               {!piece && (
-                <div className="flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5">
+                <div className="flex h-[calc(100dvh-12.75rem)] w-full flex-col border border-line bg-card p-1.5 lg:h-auto lg:min-h-0 lg:flex-1">
                   <div className="stage flex items-center justify-center bg-paper-deep px-4 text-center">
                     <p className="text-sm text-muted">{error ? error : "Getting one…"}</p>
                   </div>

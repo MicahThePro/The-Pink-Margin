@@ -12,7 +12,8 @@ export function SiteHeader({
 }) {
   const reviews = useReviews();
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const onShelf = path === "/shelf";
+  const plain = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  const onShelf = plain === "/shelf";
 
   return (
     <header className="shrink-0 border-b border-line">

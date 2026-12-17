@@ -49,6 +49,24 @@
   }
 }
 
+/* Phone: the print uses the column width, and stays short enough that
+   Next one is still on the first screen. Taller notes scroll. */
+@media (max-width: 63.999rem) {
+  .piece-frame {
+    flex: none;
+    width: min(100%, calc((100dvh - 12.75rem) * var(--piece-ratio, 1)));
+    max-width: 100%;
+    margin-inline: auto;
+  }
+
+  .piece-frame .stage {
+    flex: none;
+    width: 100%;
+    min-height: 0;
+    aspect-ratio: var(--piece-ratio, 1);
+  }
+}
+
 /* Desktop desk: the print is as large as the blotter allows, at its own
    aspect, with the notepad beside it. Phone keeps the flex stage. */
 @media (min-width: 64rem) {

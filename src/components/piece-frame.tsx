@@ -35,7 +35,7 @@ export function PieceFrame({
 
   return (
     <figure
-      className="piece-frame flex min-h-0 flex-1 flex-col border border-line bg-card p-1.5 lg:w-max lg:max-w-full lg:flex-none"
+      className="piece-frame flex min-h-0 w-full flex-col border border-line bg-card p-1.5 lg:w-max lg:max-w-full lg:flex-none"
       style={{ "--piece-ratio": String(ratio) } as React.CSSProperties}
     >
       <div className="stage desk-stage relative bg-paper-deep">
