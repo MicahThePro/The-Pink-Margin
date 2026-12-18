@@ -2,7 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { imageSrc } from "@/lib/image-src";
+import { mergeNotes } from "@/lib/merge-notes";
 import { artistLabel } from "@/lib/piece";
+import { publishReviews } from "@/lib/publish-review";
+import { shelfReviews } from "@/lib/reviews";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -89,13 +92,17 @@ function AdminPage() {
     setRefusal(null);
     const result = await askForNotes(password);
     setPassword("");
-    setBusy(false);
     if ("error" in result) {
+      setBusy(false);
       setReviews(null);
       setRefusal(result.error);
       return;
     }
-    setReviews(result.reviews);
+    const shelf = shelfReviews();
+    const storedIds = new Set(result.reviews.map((review) => review.id));
+    setReviews(mergeNotes(result.reviews, shelf));
+    setBusy(false);
+    await publishReviews(shelf.filter((review) => !storedIds.has(review.id)));
   }
 
   return (

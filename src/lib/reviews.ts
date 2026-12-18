@@ -79,6 +79,10 @@ export function useReviews(): Review[] {
   return useSyncExternalStore(subscribe, read, getServerReviews);
 }
 
+export function shelfReviews(): Review[] {
+  return read().slice();
+}
+
 export function shelfPieces(): { sourceName: string; postId: number }[] {
   return read().map((review) => ({ sourceName: review.sourceName, postId: review.postId }));
 }

@@ -30,3 +30,9 @@ export async function publishReview(review: Review) {
     // The shelf copy is already saved in this browser.
   }
 }
+
+export async function publishReviews(reviews: Review[]) {
+  for (let index = 0; index < reviews.length; index += 4) {
+    await Promise.all(reviews.slice(index, index + 4).map((review) => publishReview(review)));
+  }
+}
