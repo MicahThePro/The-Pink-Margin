@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { AuthProvider } from "@/lib/auth/provider";
+import { ShareOlderNotes } from "@/components/share-older-notes";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { AuthProvider } from "@/lib/auth/provider";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Natsuki notes";
@@ -38,6 +39,7 @@ export const Route = createRootRoute({
       </head>
       <body>
         <PreviewHostBridge />
+        <ShareOlderNotes />
         <AuthProvider>
           <Outlet />
         </AuthProvider>
