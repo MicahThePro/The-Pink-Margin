@@ -36,7 +36,7 @@ type HiddenPiece = {
   artist: string | null;
 };
 
-type View = "notes" | "hidden";
+type View = "notes" | "hidden" | "flagged";
 type Sort = "new" | "old" | "high" | "low";
 type Source = "all" | "Danbooru" | "Safebooru";
 
@@ -89,7 +89,7 @@ function isHidden(value: unknown): value is HiddenPiece {
 
 async function askForNotes(
   password: string,
-): Promise<{ reviews: StoredReview[]; hidden: HiddenPiece[] } | { error: string }> {
+): Promise<{ reviews: StoredReview[]; hidden: HiddenPiece[]; flagged: HiddenPiece[] } | { error: string }> {
   const origin = apiOrigin();
   if (!origin) return { error: "Couldn't reach the notes." };
   try {
@@ -98,14 +98,20 @@ async function askForNotes(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
     });
-    const body = (await response.json().catch(() => null)) as { error?: unknown; reviews?: unknown; hidden?: unknown } | null;
+    const body = (await response.json().catch(() => null)) as {
+      error?: unknown;
+      reviews?: unknown;
+      hidden?: unknown;
+      flagged?: unknown;
+    } | null;
     if (!response.ok) {
       const message = body && typeof body.error === "string" ? body.error.slice(0, 80) : "That isn't the password.";
       return { error: message };
     }
     const reviews = Array.isArray(body?.reviews) ? body.reviews.filter(isStored) : [];
     const hidden = Array.isArray(body?.hidden) ? body.hidden.filter(isHidden) : [];
-    return { reviews, hidden };
+    const flagged = Array.isArray(body?.flagged) ? body.flagged.filter(isHidden) : [];
+    return { reviews, hidden, flagged };
   } catch {
     return { error: "Couldn't reach the notes." };
   }
@@ -156,6 +162,7 @@ function AdminPage() {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [reviews, setReviews] = useState<StoredReview[] | null>(null);
   const [hidden, setHidden] = useState<HiddenPiece[]>([]);
+  const [flagged, setFlagged] = useState<HiddenPiece[]>([]);
   const [view, setView] = useState<View>("notes");
   const [sort, setSort] = useState<Sort>("new");
   const [source, setSource] = useState<Source>("all");
@@ -176,6 +183,14 @@ function AdminPage() {
     else next.sort((a, b) => b.savedAt - a.savedAt);
     return next;
   }, [reviews, sort, source, needle]);
+
+  const visibleFlagged = useMemo(() => {
+    return flagged.filter(
+      (piece) =>
+        (source === "all" || piece.sourceName === source) &&
+        matchesQuery([piece.artist ?? "", piece.sourceName, String(piece.postId)], needle),
+    );
+  }, [flagged, source, needle]);
 
   const visibleHidden = useMemo(() => {
     return hidden.filter(
@@ -205,6 +220,7 @@ function AdminPage() {
     setPassword("");
     setReviews(mergeNotes(result.reviews, shelf));
     setHidden(result.hidden);
+    setFlagged(result.flagged);
     setBusy(false);
     await publishReviews(shelf.filter((review) => !storedIds.has(review.id)));
   }
@@ -271,6 +287,24 @@ function AdminPage() {
     );
   }
 
+  async function restoreFlagged(piece: HiddenPiece) {
+    if (!session || busy) return;
+    setBusy(true);
+    setRefusal(null);
+    const error = await postAction("/api/admin/restore-flag", session, {
+      sourceName: piece.sourceName,
+      postId: piece.postId,
+    });
+    setBusy(false);
+    if (error) {
+      setRefusal(error);
+      return;
+    }
+    setFlagged((current) =>
+      current.filter((item) => item.sourceName !== piece.sourceName || item.postId !== piece.postId),
+    );
+  }
+
   const open = reviews !== null && session !== null;
 
   return (
@@ -314,6 +348,9 @@ function AdminPage() {
               </FilterButton>
               <FilterButton pressed={view === "hidden"} onClick={() => setView("hidden")}>
                 {`Not Natsuki ${hidden.length}`}
+              </FilterButton>
+              <FilterButton pressed={view === "flagged"} onClick={() => setView("flagged")}>
+                {`Not okay ${flagged.length}`}
               </FilterButton>
             </div>
             <input
@@ -363,6 +400,21 @@ function AdminPage() {
         )}
         {open && view === "hidden" && hidden.length > 0 && visibleHidden.length === 0 && (
           <p className="mt-8 text-sm text-muted">Nothing matches.</p>
+        )}
+        {open && view === "flagged" && flagged.length === 0 && (
+          <p className="mt-8 text-sm text-muted">Nothing marked not okay.</p>
+        )}
+        {open && view === "flagged" && flagged.length > 0 && visibleFlagged.length === 0 && (
+          <p className="mt-8 text-sm text-muted">Nothing matches.</p>
+        )}
+        {open && view === "flagged" && visibleFlagged.length > 0 && (
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {visibleFlagged.map((piece) => (
+              <li key={`${piece.sourceName}:${piece.postId}`}>
+                <HiddenCard piece={piece} busy={busy} onRestore={() => void restoreFlagged(piece)} />
+              </li>
+            ))}
+          </ul>
         )}
         {open && view === "hidden" && visibleHidden.length > 0 && (
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

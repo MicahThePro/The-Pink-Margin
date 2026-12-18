@@ -9,6 +9,7 @@ export function pieceKey(piece: Pick<Piece, "sourceName" | "postId">): string {
 type Memory = {
   no: string[];
   yes: string[];
+  bad: string[];
 };
 
 function ids(value: unknown): string[] {
@@ -35,25 +36,30 @@ wipeOldNos();
 function read(): Memory {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { no: [], yes: [] };
-    const parsed = JSON.parse(raw) as { version?: number; no?: unknown; yes?: unknown; wiped?: unknown };
-    if (parsed.version !== 1 || parsed.wiped !== 1) return { no: [], yes: ids(parsed.yes) };
-    return { no: ids(parsed.no), yes: ids(parsed.yes) };
+    if (!raw) return { no: [], yes: [], bad: [] };
+    const parsed = JSON.parse(raw) as { version?: number; no?: unknown; yes?: unknown; bad?: unknown; wiped?: unknown };
+    if (parsed.version !== 1 || parsed.wiped !== 1) return { no: [], yes: ids(parsed.yes), bad: [] };
+    return { no: ids(parsed.no), yes: ids(parsed.yes), bad: ids(parsed.bad) };
   } catch {
-    return { no: [], yes: [] };
+    return { no: [], yes: [], bad: [] };
   }
 }
 
 function write(memory: Memory) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ version: 1, wiped: 1, no: memory.no, yes: memory.yes }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ version: 1, wiped: 1, no: memory.no, yes: memory.yes, bad: memory.bad }),
+    );
   } catch {
     // Private mode can refuse the write. This visit still skips the picture.
   }
 }
 
 export function isRejected(piece: Pick<Piece, "sourceName" | "postId">): boolean {
-  return read().no.includes(pieceKey(piece));
+  const memory = read();
+  const key = pieceKey(piece);
+  return memory.no.includes(key) || memory.bad.includes(key);
 }
 
 export function questionSettled(piece: Pick<Piece, "sourceName" | "postId">): boolean {
@@ -83,13 +89,29 @@ export function sayNo(piece: Pick<Piece, "sourceName" | "postId">) {
   write(memory);
 }
 
+export function sayBad(piece: Pick<Piece, "sourceName" | "postId">) {
+  const key = pieceKey(piece);
+  const memory = read();
+  if (!memory.bad.includes(key)) memory.bad.push(key);
+  write(memory);
+}
+
+export function clearLocalBad(ids: string[]) {
+  const drop = new Set(ids);
+  if (drop.size === 0) return;
+  const memory = read();
+  const bad = memory.bad.filter((id) => !drop.has(id));
+  if (bad.length === memory.bad.length) return;
+  write({ no: memory.no, yes: memory.yes, bad });
+}
+
 export function clearLocalNos(ids: string[]) {
   const drop = new Set(ids);
   if (drop.size === 0) return;
   const memory = read();
   const no = memory.no.filter((id) => !drop.has(id));
   if (no.length === memory.no.length) return;
-  write({ no, yes: memory.yes });
+  write({ no, yes: memory.yes, bad: memory.bad });
 }
 
 export async function publishRejection(piece: Pick<Piece, "sourceName" | "postId" | "imageUrl" | "artist">) {
@@ -97,6 +119,25 @@ export async function publishRejection(piece: Pick<Piece, "sourceName" | "postId
   if (!origin) return;
   try {
     await fetch(`${origin}/api/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceName: piece.sourceName,
+        postId: piece.postId,
+        imageUrl: piece.imageUrl,
+        artist: piece.artist,
+      }),
+    });
+  } catch {
+    // This browser already hid the picture. The shared list updates on the next try.
+  }
+}
+
+export async function publishFlag(piece: Pick<Piece, "sourceName" | "postId" | "imageUrl" | "artist">) {
+  const origin = apiOrigin();
+  if (!origin) return;
+  try {
+    await fetch(`${origin}/api/flag`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

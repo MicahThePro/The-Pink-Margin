@@ -1,4 +1,4 @@
-import { clearLocalNos } from "@/lib/natsuki-check";
+import { clearLocalBad, clearLocalNos } from "@/lib/natsuki-check";
 import { shareOlderNotes, withholdNotes } from "@/lib/publish-review";
 import { removeReviews } from "@/lib/reviews";
 
@@ -26,5 +26,6 @@ export async function catchUp() {
   withholdNotes(gone);
   removeReviews(gone);
   clearLocalNos(await idList("/api/restored"));
+  clearLocalBad(await idList("/api/okay"));
   await shareOlderNotes();
 }

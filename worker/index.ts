@@ -94,6 +94,30 @@ async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+async function rememberBad(request: Request, kv: RejectedKv): Promise<Response> {
+  let body: unknown;
+  try {
+    const text = await request.text();
+    if (text.length > 2000) return Response.json({ error: "empty" }, { status: 400 });
+    body = JSON.parse(text);
+  } catch {
+    return Response.json({ error: "empty" }, { status: 400 });
+  }
+  if (!body || typeof body !== "object") return Response.json({ error: "empty" }, { status: 400 });
+  const record = body as { sourceName?: unknown; postId?: unknown; imageUrl?: unknown; artist?: unknown };
+  const id = readId(record.sourceName, record.postId);
+  if (!id) return Response.json({ error: "empty" }, { status: 400 });
+  await kv.delete(`okay:${id}`);
+  await kv.put(
+    `bad:${id}`,
+    JSON.stringify({
+      imageUrl: pictureUrl(record.imageUrl),
+      artist: text(record.artist, 200),
+    }),
+  );
+  return new Response(null, { status: 204 });
+}
+
 type StoredReview = {
   id: string;
   postId: number;
@@ -238,13 +262,13 @@ function pieceFromId(id: string): { sourceName: string; postId: number } | null 
   return { sourceName, postId };
 }
 
-async function hiddenPieces(kv: RejectedKv): Promise<HiddenPiece[]> {
-  const ids = await listPrefixed(kv, "no:");
+async function hiddenPieces(kv: RejectedKv, prefix = "no:"): Promise<HiddenPiece[]> {
+  const ids = await listPrefixed(kv, prefix);
   const rows: HiddenPiece[] = [];
   for (const id of ids) {
     const piece = pieceFromId(id);
     if (!piece) continue;
-    const value = await kv.get(`no:${id}`);
+    const value = await kv.get(`${prefix}${id}`);
     if (!value) continue;
     let imageUrl: string | null = null;
     let artist: string | null = null;
@@ -289,6 +313,7 @@ async function openNotes(request: Request, env: Env): Promise<Response> {
   return Response.json({
     reviews: await storedReviews(env.REVIEWS),
     hidden: await hiddenPieces(env.REJECTED),
+    flagged: await hiddenPieces(env.REJECTED, "bad:"),
   });
 }
 
@@ -343,6 +368,16 @@ async function hideStored(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+async function restoreFlag(request: Request, env: Env): Promise<Response> {
+  const gate = await authed(request, env, 400);
+  if (gate instanceof Response) return gate;
+  const id = readId(gate.body.sourceName, gate.body.postId);
+  if (!id) return Response.json({ error: "empty" }, { status: 400 });
+  await env.REJECTED.delete(`bad:${id}`);
+  await env.REJECTED.put(`okay:${id}`, "1");
+  return new Response(null, { status: 204 });
+}
+
 async function restorePiece(request: Request, env: Env): Promise<Response> {
   const gate = await authed(request, env, 400);
   if (gate instanceof Response) return gate;
@@ -357,8 +392,8 @@ async function hidden(url: URL, kv: RejectedKv): Promise<Response> {
   const postId = Number(url.searchParams.get("postId"));
   const id = readId(url.searchParams.get("sourceName"), postId);
   if (!id) return Response.json({ hidden: false });
-  const value = await kv.get(`no:${id}`);
-  return Response.json({ hidden: value !== null });
+  const [no, bad] = await Promise.all([kv.get(`no:${id}`), kv.get(`bad:${id}`)]);
+  return Response.json({ hidden: no !== null || bad !== null });
 }
 
 export default {
@@ -369,6 +404,9 @@ export default {
     try {
       if (url.pathname === "/api/reject" && request.method === "POST") {
         return withCors(await rememberNo(request, env.REJECTED), request);
+      }
+      if (url.pathname === "/api/flag" && request.method === "POST") {
+        return withCors(await rememberBad(request, env.REJECTED), request);
       }
       if (url.pathname === "/api/reject" && request.method === "GET") {
         return withCors(await hidden(url, env.REJECTED), request);
@@ -388,6 +426,9 @@ export default {
       if (url.pathname === "/api/admin/restore" && request.method === "POST") {
         return withCors(await restorePiece(request, env), request);
       }
+      if (url.pathname === "/api/admin/restore-flag" && request.method === "POST") {
+        return withCors(await restoreFlag(request, env), request);
+      }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
       if (url.pathname === "/api/gone") {
         return withCors(Response.json({ ids: await listPrefixed(env.REVIEWS, "gone:") }), request);
@@ -395,8 +436,15 @@ export default {
       if (url.pathname === "/api/restored") {
         return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, "back:") }), request);
       }
+      if (url.pathname === "/api/okay") {
+        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, "okay:") }), request);
+      }
       if (url.pathname === "/api/piece") {
-        const blocked = new Set<string>([...(await rejectedIds(env.REJECTED)), ...(await heldPieceIds(env.REVIEWS))]);
+        const blocked = new Set<string>([
+          ...(await rejectedIds(env.REJECTED)),
+          ...(await listPrefixed(env.REJECTED, "bad:")),
+          ...(await heldPieceIds(env.REVIEWS)),
+        ]);
         const piece = await drawFreshPiece((item) => blocked.has(pieceKey(item.sourceName, item.postId)));
         return withCors(Response.json(piece), request);
       }

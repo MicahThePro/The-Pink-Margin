@@ -25,6 +25,7 @@ export function PieceFrame({
   onReady,
   onYes,
   onNo,
+  onFlag,
 }: {
   piece: Piece;
   ask: boolean;
@@ -32,6 +33,7 @@ export function PieceFrame({
   onReady: () => void;
   onYes: () => void;
   onNo: () => void;
+  onFlag: () => void;
 }) {
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
@@ -76,40 +78,48 @@ export function PieceFrame({
             Still loading…
           </p>
         )}
-        {ready && ask && !kept && (
-          <div className="absolute top-2 left-2 z-10 max-w-[calc(100%-1rem)]">
-            {!open ? (
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="h-8 rounded-full border border-line bg-card px-3 text-xs font-medium text-ink"
-              >
-                Natsuki?
-              </button>
-            ) : (
-              <div className="rounded-lg border border-line bg-card p-2">
-                <p className="text-xs leading-4 text-ink">Is this actually Natsuki?</p>
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKept(true);
-                      onYes();
-                    }}
-                    className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink"
-                  >
-                    Yes
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onNo}
-                    className="h-11 flex-1 rounded-lg bg-stamp px-3 text-sm font-medium text-on-stamp"
-                  >
-                    No
-                  </button>
+        {ready && (
+          <div className="absolute top-2 left-2 z-10 flex max-w-[calc(100%-1rem)] flex-wrap items-start gap-2">
+            {ask && !kept &&
+              (!open ? (
+                <button
+                  type="button"
+                  onClick={() => setOpen(true)}
+                  className="h-11 rounded-full border border-line bg-card px-3 text-xs font-medium text-ink"
+                >
+                  Natsuki?
+                </button>
+              ) : (
+                <div className="rounded-lg border border-line bg-card p-2">
+                  <p className="text-xs leading-4 text-ink">Is this actually Natsuki?</p>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKept(true);
+                        onYes();
+                      }}
+                      className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink"
+                    >
+                      Yes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onNo}
+                      className="h-11 flex-1 rounded-lg bg-stamp px-3 text-sm font-medium text-on-stamp"
+                    >
+                      No
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              ))}
+            <button
+              type="button"
+              onClick={onFlag}
+              className="h-11 rounded-full border border-line bg-card px-3 text-xs font-medium text-ink"
+            >
+              Not okay
+            </button>
           </div>
         )}
       </div>

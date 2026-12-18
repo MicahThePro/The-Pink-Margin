@@ -10,8 +10,10 @@ import {
   hiddenForEveryone,
   isRejected,
   pieceKey,
+  publishFlag,
   publishRejection,
   questionSettled,
+  sayBad,
   sayNo,
   sayYes,
 } from "@/lib/natsuki-check";
@@ -152,11 +154,7 @@ function Desk() {
     setLoading(false);
   }
 
-  async function onNotNatsuki() {
-    if (!piece || swapLock.current) return;
-    const rejectedId = piece.postId;
-    sayNo(piece);
-    await publishRejection(piece);
+  async function movePast(current: Piece) {
     back.current = back.current.filter((visit) => !isRejected(visit.piece));
     forward.current = forward.current.filter((visit) => !isRejected(visit.piece));
     setCanGoBack(back.current.length > 0);
@@ -169,13 +167,29 @@ function Desk() {
     setDraft(EMPTY_DRAFT);
     setNotice(null);
     setLoading(true);
-    const next = await takePiece(rejectedId, () => !alive.current);
+    const next = await takePiece(current.postId, () => !alive.current);
     if (next) {
       adopt(next, EMPTY_DRAFT);
       setNotice(isOnShelf(next) ? "On the shelf." : null);
     }
     setLoading(false);
     swapLock.current = false;
+  }
+
+  async function onNotNatsuki() {
+    if (!piece || swapLock.current) return;
+    const current = piece;
+    sayNo(current);
+    await publishRejection(current);
+    await movePast(current);
+  }
+
+  async function onNotOkay() {
+    if (!piece || swapLock.current) return;
+    const current = piece;
+    sayBad(current);
+    await publishFlag(current);
+    await movePast(current);
   }
 
   function onImageReady() {
@@ -264,6 +278,7 @@ function Desk() {
                   onReady={onImageReady}
                   onYes={() => sayYes(piece)}
                   onNo={() => void onNotNatsuki()}
+                  onFlag={() => void onNotOkay()}
                 />
               )}
             </section>
