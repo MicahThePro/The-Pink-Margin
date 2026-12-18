@@ -1,9 +1,9 @@
 import { useEffect } from "react";
-import { shareOlderNotes } from "@/lib/publish-review";
+import { catchUp } from "@/lib/catch-up";
 
 export function ShareOlderNotes() {
   useEffect(() => {
-    void shareOlderNotes();
+    void catchUp();
   }, []);
   return null;
 }

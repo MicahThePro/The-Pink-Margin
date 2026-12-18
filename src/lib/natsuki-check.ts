@@ -83,14 +83,28 @@ export function sayNo(piece: Pick<Piece, "sourceName" | "postId">) {
   write(memory);
 }
 
-export async function publishRejection(piece: Pick<Piece, "sourceName" | "postId">) {
+export function clearLocalNos(ids: string[]) {
+  const drop = new Set(ids);
+  if (drop.size === 0) return;
+  const memory = read();
+  const no = memory.no.filter((id) => !drop.has(id));
+  if (no.length === memory.no.length) return;
+  write({ no, yes: memory.yes });
+}
+
+export async function publishRejection(piece: Pick<Piece, "sourceName" | "postId" | "imageUrl" | "artist">) {
   const origin = apiOrigin();
   if (!origin) return;
   try {
     await fetch(`${origin}/api/reject`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceName: piece.sourceName, postId: piece.postId }),
+      body: JSON.stringify({
+        sourceName: piece.sourceName,
+        postId: piece.postId,
+        imageUrl: piece.imageUrl,
+        artist: piece.artist,
+      }),
     });
   } catch {
     // This browser already hid the picture. The shared list updates on the next try.

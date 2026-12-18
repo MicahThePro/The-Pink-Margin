@@ -98,3 +98,11 @@ export function addReview(review: Review) {
 export function removeReview(id: string) {
   write(read().filter((review) => review.id !== id));
 }
+
+export function removeReviews(ids: string[]) {
+  const drop = new Set(ids.filter((id) => id.length > 0));
+  if (drop.size === 0) return;
+  const current = read();
+  const next = current.filter((review) => !drop.has(review.id));
+  if (next.length !== current.length) write(next);
+}

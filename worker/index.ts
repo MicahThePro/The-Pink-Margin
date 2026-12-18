@@ -1,5 +1,6 @@
 import { drawFreshPiece } from "../src/server/fanart.server";
 import { proxyImage } from "../src/server/image-proxy";
+import { heldPieceIds, holdPicture, listPrefixed, releasePicture } from "./held";
 
 const PAGES_ORIGIN = "https://micahthepro.github.io";
 const SOURCES = new Set(["Danbooru", "Safebooru"]);
@@ -7,6 +8,7 @@ const SOURCES = new Set(["Danbooru", "Safebooru"]);
 interface RejectedKv {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
   list(options?: { prefix?: string; cursor?: string }): Promise<{
     keys: { name: string }[];
     list_complete: boolean;
@@ -72,16 +74,23 @@ async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
   let body: unknown;
   try {
     const text = await request.text();
-    if (text.length > 200) return Response.json({ error: "empty" }, { status: 400 });
+    if (text.length > 2000) return Response.json({ error: "empty" }, { status: 400 });
     body = JSON.parse(text);
   } catch {
     return Response.json({ error: "empty" }, { status: 400 });
   }
   if (!body || typeof body !== "object") return Response.json({ error: "empty" }, { status: 400 });
-  const record = body as { sourceName?: unknown; postId?: unknown };
+  const record = body as { sourceName?: unknown; postId?: unknown; imageUrl?: unknown; artist?: unknown };
   const id = readId(record.sourceName, record.postId);
   if (!id) return Response.json({ error: "empty" }, { status: 400 });
-  await kv.put(`no:${id}`, "1");
+  await kv.delete(`back:${id}`);
+  await kv.put(
+    `no:${id}`,
+    JSON.stringify({
+      imageUrl: pictureUrl(record.imageUrl),
+      artist: text(record.artist, 200),
+    }),
+  );
   return new Response(null, { status: 204 });
 }
 
@@ -182,7 +191,9 @@ async function rememberReview(request: Request, kv: RejectedKv): Promise<Respons
   }
   const review = storedReview(body);
   if (!review) return Response.json({ error: "empty" }, { status: 400 });
+  if (await kv.get(`gone:${review.id}`)) return new Response(null, { status: 204 });
   await kv.put(`review:${review.id}`, JSON.stringify(review));
+  await holdPicture(kv, review.sourceName, review.postId, review.id);
   return new Response(null, { status: 204 });
 }
 
@@ -211,21 +222,106 @@ async function storedReviews(kv: RejectedKv): Promise<StoredReview[]> {
   return reviews;
 }
 
-async function openNotes(request: Request, env: Env): Promise<Response> {
-  let password = "";
+type HiddenPiece = {
+  sourceName: string;
+  postId: number;
+  imageUrl: string | null;
+  artist: string | null;
+};
+
+function pieceFromId(id: string): { sourceName: string; postId: number } | null {
+  const split = id.indexOf(":");
+  if (split < 1) return null;
+  const sourceName = id.slice(0, split);
+  const postId = Number(id.slice(split + 1));
+  if (!readId(sourceName, postId)) return null;
+  return { sourceName, postId };
+}
+
+async function hiddenPieces(kv: RejectedKv): Promise<HiddenPiece[]> {
+  const ids = await listPrefixed(kv, "no:");
+  const rows: HiddenPiece[] = [];
+  for (const id of ids) {
+    const piece = pieceFromId(id);
+    if (!piece) continue;
+    const value = await kv.get(`no:${id}`);
+    let imageUrl: string | null = null;
+    let artist: string | null = null;
+    if (value && value !== "1") {
+      try {
+        const parsed = JSON.parse(value) as { imageUrl?: unknown; artist?: unknown };
+        imageUrl = pictureUrl(parsed.imageUrl);
+        artist = text(parsed.artist, 200);
+      } catch {
+        imageUrl = null;
+      }
+    }
+    rows.push({ ...piece, imageUrl, artist });
+  }
+  rows.sort((a, b) => a.sourceName.localeCompare(b.sourceName) || a.postId - b.postId);
+  return rows;
+}
+
+async function authed(
+  request: Request,
+  env: Env,
+  max: number,
+): Promise<{ body: Record<string, unknown> } | Response> {
+  let record: Record<string, unknown>;
   try {
     const textBody = await request.text();
-    if (textBody.length > 200) return refuse();
-    const body = JSON.parse(textBody) as { password?: unknown };
-    if (!body || typeof body !== "object" || typeof body.password !== "string" || body.password.length > 100) {
-      return refuse();
-    }
-    password = body.password;
+    if (textBody.length > max) return refuse();
+    const body = JSON.parse(textBody) as unknown;
+    if (!body || typeof body !== "object") return refuse();
+    record = body as Record<string, unknown>;
   } catch {
     return refuse();
   }
-  if (!env.ADMIN_PASSWORD || !sameSecret(password, env.ADMIN_PASSWORD)) return refuse();
-  return Response.json({ reviews: await storedReviews(env.REVIEWS) });
+  if (typeof record.password !== "string" || record.password.length > 100) return refuse();
+  if (!env.ADMIN_PASSWORD || !sameSecret(record.password, env.ADMIN_PASSWORD)) return refuse();
+  return { body: record };
+}
+
+async function openNotes(request: Request, env: Env): Promise<Response> {
+  const gate = await authed(request, env, 200);
+  if (gate instanceof Response) return gate;
+  return Response.json({
+    reviews: await storedReviews(env.REVIEWS),
+    hidden: await hiddenPieces(env.REJECTED),
+  });
+}
+
+async function removeStored(request: Request, env: Env): Promise<Response> {
+  const gate = await authed(request, env, 400);
+  if (gate instanceof Response) return gate;
+  const id = gate.body.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9-]{8,80}$/.test(id)) {
+    return Response.json({ error: "empty" }, { status: 400 });
+  }
+  await env.REVIEWS.put(`gone:${id}`, "1");
+  const raw = await env.REVIEWS.get(`review:${id}`);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as { sourceName?: unknown; postId?: unknown };
+      if (readId(parsed.sourceName, parsed.postId)) {
+        await releasePicture(env.REVIEWS, parsed.sourceName as string, parsed.postId as number, id);
+      }
+    } catch {
+      // The note row is still removed below.
+    }
+  }
+  await env.REVIEWS.delete(`review:${id}`);
+  return new Response(null, { status: 204 });
+}
+
+async function restorePiece(request: Request, env: Env): Promise<Response> {
+  const gate = await authed(request, env, 400);
+  if (gate instanceof Response) return gate;
+  const id = readId(gate.body.sourceName, gate.body.postId);
+  if (!id) return Response.json({ error: "empty" }, { status: 400 });
+  await env.REJECTED.delete(`no:${id}`);
+  await env.REJECTED.put(`back:${id}`, "1");
+  return new Response(null, { status: 204 });
 }
 
 async function hidden(url: URL, kv: RejectedKv): Promise<Response> {
@@ -254,9 +350,21 @@ export default {
       if (url.pathname === "/api/admin" && request.method === "POST") {
         return withCors(await openNotes(request, env), request);
       }
+      if (url.pathname === "/api/admin/delete" && request.method === "POST") {
+        return withCors(await removeStored(request, env), request);
+      }
+      if (url.pathname === "/api/admin/restore" && request.method === "POST") {
+        return withCors(await restorePiece(request, env), request);
+      }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
+      if (url.pathname === "/api/gone") {
+        return withCors(Response.json({ ids: await listPrefixed(env.REVIEWS, "gone:") }), request);
+      }
+      if (url.pathname === "/api/restored") {
+        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, "back:") }), request);
+      }
       if (url.pathname === "/api/piece") {
-        const blocked = await rejectedIds(env.REJECTED);
+        const blocked = new Set<string>([...(await rejectedIds(env.REJECTED)), ...(await heldPieceIds(env.REVIEWS))]);
         const piece = await drawFreshPiece((item) => blocked.has(pieceKey(item.sourceName, item.postId)));
         return withCors(Response.json(piece), request);
       }

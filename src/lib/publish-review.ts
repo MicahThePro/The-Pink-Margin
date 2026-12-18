@@ -3,6 +3,13 @@ import { shelfReviews, type Review } from "@/lib/reviews";
 const SHARED_KEY = "pink-margin.shared.v1";
 
 let sentIds: Set<string> | null = null;
+const withheld = new Set<string>();
+
+export function withholdNotes(ids: string[]) {
+  for (const id of ids) {
+    if (id.length > 0) withheld.add(id);
+  }
+}
 
 function apiOrigin(): string {
   const raw = import.meta.env.VITE_API_ORIGIN;
@@ -38,11 +45,11 @@ function rememberSent(id: string) {
 
 export function notesStillLocal(reviews: Review[]): Review[] {
   const sent = alreadySent();
-  return reviews.filter((review) => !sent.has(review.id));
+  return reviews.filter((review) => !sent.has(review.id) && !withheld.has(review.id));
 }
 
 export async function publishReview(review: Review) {
-  if (alreadySent().has(review.id)) return;
+  if (withheld.has(review.id) || alreadySent().has(review.id)) return;
   const origin = apiOrigin();
   if (!origin) return;
   try {
