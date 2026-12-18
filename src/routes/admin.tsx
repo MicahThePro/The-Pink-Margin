@@ -7,6 +7,7 @@ import { mergeNotes } from "@/lib/merge-notes";
 import { artistLabel } from "@/lib/piece";
 import { publishReviews, withholdNotes } from "@/lib/publish-review";
 import { removeReview, shelfReviews } from "@/lib/reviews";
+import { savedWhen } from "@/lib/saved-at";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -127,14 +128,6 @@ async function postAction(path: string, password: string, extra: Record<string, 
   }
 }
 
-function whenSaved(savedAt: number): string {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(savedAt);
-}
-
 function boardUrl(piece: HiddenPiece): string {
   return piece.sourceName === "Danbooru"
     ? `https://danbooru.donmai.us/posts/${piece.postId}`
@@ -229,6 +222,35 @@ function AdminPage() {
     withholdNotes([review.id]);
     removeReview(review.id);
     setReviews((current) => (current ? current.filter((item) => item.id !== review.id) : current));
+  }
+
+  async function hide(review: StoredReview) {
+    if (!session || busy) return;
+    setBusy(true);
+    setRefusal(null);
+    const error = await postAction("/api/admin/hide", session, { id: review.id });
+    setBusy(false);
+    if (error) {
+      setRefusal(error);
+      return;
+    }
+    withholdNotes([review.id]);
+    removeReview(review.id);
+    setReviews((current) => (current ? current.filter((item) => item.id !== review.id) : current));
+    setHidden((current) => {
+      if (current.some((piece) => piece.sourceName === review.sourceName && piece.postId === review.postId)) {
+        return current;
+      }
+      return [
+        {
+          sourceName: review.sourceName,
+          postId: review.postId,
+          imageUrl: review.imageUrl,
+          artist: review.artist,
+        },
+        ...current,
+      ];
+    });
   }
 
   async function restore(piece: HiddenPiece) {
@@ -331,7 +353,7 @@ function AdminPage() {
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visibleNotes.map((review) => (
               <li key={review.id}>
-                <NoteCard review={review} busy={busy} onRemove={() => void remove(review)} />
+                <NoteCard review={review} busy={busy} onRemove={() => void remove(review)} onHide={() => void hide(review)} />
               </li>
             ))}
           </ul>
@@ -380,8 +402,18 @@ function FilterButton({
   );
 }
 
-function NoteCard({ review, busy, onRemove }: { review: StoredReview; busy: boolean; onRemove: () => void }) {
-  const [confirm, setConfirm] = useState(false);
+function NoteCard({
+  review,
+  busy,
+  onRemove,
+  onHide,
+}: {
+  review: StoredReview;
+  busy: boolean;
+  onRemove: () => void;
+  onHide: () => void;
+}) {
+  const [pending, setPending] = useState<"hide" | "remove" | null>(null);
   return (
     <article className="flex h-full flex-col border border-line bg-card p-2">
       <div className="flex aspect-square items-center justify-center bg-paper-deep">
@@ -389,11 +421,13 @@ function NoteCard({ review, busy, onRemove }: { review: StoredReview; busy: bool
       </div>
       <div className="flex flex-1 flex-col gap-2 px-2 py-3">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-display text-3xl leading-none tabular-nums">
+          <p className="shrink-0 font-display text-3xl leading-none tabular-nums">
             {review.score ?? "–"}
             <span className="ml-1 text-base text-muted">{review.score === null ? "no score" : "/10"}</span>
           </p>
-          <p className="text-sm text-muted">{whenSaved(review.savedAt)}</p>
+          <time dateTime={new Date(review.savedAt).toISOString()} className="text-right text-sm leading-5 text-muted">
+            {savedWhen(review.savedAt)}
+          </time>
         </div>
         <p className="text-sm text-muted">
           {artistLabel(review.artist)}
@@ -408,17 +442,28 @@ function NoteCard({ review, busy, onRemove }: { review: StoredReview; busy: bool
           <span className="font-medium">Didn't like. </span>
           {review.dislike}
         </p>
-        <div className="mt-auto flex justify-end pt-2">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
           <button
             type="button"
             disabled={busy}
             onClick={() => {
-              if (confirm) onRemove();
-              else setConfirm(true);
+              if (pending === "hide") onHide();
+              else setPending("hide");
+            }}
+            className="h-11 px-2 text-sm text-ink disabled:opacity-50"
+          >
+            {pending === "hide" ? "Yes, hide it" : "Not Natsuki"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (pending === "remove") onRemove();
+              else setPending("remove");
             }}
             className="h-11 px-2 text-sm text-muted disabled:opacity-50"
           >
-            {confirm ? "Yes, remove it" : "Remove"}
+            {pending === "remove" ? "Yes, remove it" : "Remove"}
           </button>
         </div>
       </div>

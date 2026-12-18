@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { imageSrc } from "@/lib/image-src";
 import { artistLabel } from "@/lib/piece";
 import { removeReview, useReviews, type Review } from "@/lib/reviews";
+import { savedWhen } from "@/lib/saved-at";
 
 export const Route = createFileRoute("/shelf")({
   head: () => ({
@@ -131,11 +132,6 @@ function ShelfPage() {
 
 function NoteCard({ review }: { review: Review }) {
   const [confirm, setConfirm] = useState(false);
-  const when = new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(review.savedAt);
 
   return (
     <article className="flex h-full flex-col border border-line bg-card p-2">
@@ -149,13 +145,15 @@ function NoteCard({ review }: { review: Review }) {
       </div>
       <div className="flex flex-1 flex-col gap-3 px-2 py-3">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-display text-3xl leading-none tabular-nums">
+          <p className="shrink-0 font-display text-3xl leading-none tabular-nums">
             {review.score ?? "–"}
             <span className="ml-1 text-base text-muted">
               {review.score === null ? "no score" : "/10"}
             </span>
           </p>
-          <p className="text-sm text-muted">{when}</p>
+          <time dateTime={new Date(review.savedAt).toISOString()} className="text-right text-sm leading-5 text-muted">
+            {savedWhen(review.savedAt)}
+          </time>
         </div>
         <p className="text-sm text-muted">{artistLabel(review.artist)}</p>
         <p className="text-sm leading-6">

@@ -315,6 +315,34 @@ async function removeStored(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+async function hideStored(request: Request, env: Env): Promise<Response> {
+  const gate = await authed(request, env, 400);
+  if (gate instanceof Response) return gate;
+  const id = gate.body.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9-]{8,80}$/.test(id)) {
+    return Response.json({ error: "empty" }, { status: 400 });
+  }
+  const raw = await env.REVIEWS.get(`review:${id}`);
+  if (!raw) return Response.json({ error: "empty" }, { status: 400 });
+  let review: StoredReview | null = null;
+  try {
+    review = storedReview(JSON.parse(raw));
+  } catch {
+    review = null;
+  }
+  if (!review) return Response.json({ error: "empty" }, { status: 400 });
+  const pieceId = pieceKey(review.sourceName, review.postId);
+  await env.REJECTED.delete(`back:${pieceId}`);
+  await env.REJECTED.put(
+    `no:${pieceId}`,
+    JSON.stringify({ imageUrl: review.imageUrl, artist: review.artist }),
+  );
+  await env.REVIEWS.put(`gone:${id}`, "1");
+  await releasePicture(env.REVIEWS, review.sourceName, review.postId, review.id);
+  await env.REVIEWS.delete(`review:${id}`);
+  return new Response(null, { status: 204 });
+}
+
 async function restorePiece(request: Request, env: Env): Promise<Response> {
   const gate = await authed(request, env, 400);
   if (gate instanceof Response) return gate;
@@ -353,6 +381,9 @@ export default {
       }
       if (url.pathname === "/api/admin/delete" && request.method === "POST") {
         return withCors(await removeStored(request, env), request);
+      }
+      if (url.pathname === "/api/admin/hide" && request.method === "POST") {
+        return withCors(await hideStored(request, env), request);
       }
       if (url.pathname === "/api/admin/restore" && request.method === "POST") {
         return withCors(await restorePiece(request, env), request);
