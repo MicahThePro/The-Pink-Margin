@@ -16,7 +16,11 @@ interface RejectedKv {
 
 interface Env {
   REJECTED: RejectedKv;
+  REVIEWS: RejectedKv;
+  ADMIN_PASSWORD?: string;
 }
+
+const REFUSAL = "That isn't the password.";
 
 function withCors(response: Response, request: Request): Response {
   const origin = request.headers.get("Origin");
@@ -81,6 +85,149 @@ async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+type StoredReview = {
+  id: string;
+  postId: number;
+  imageUrl: string;
+  artist: string;
+  boardUrl: string;
+  sourceName: string;
+  score: number | null;
+  like: string;
+  dislike: string;
+  savedAt: number;
+};
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.length < 1 || trimmed.length > max) return null;
+  return trimmed;
+}
+
+function pictureUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 500) return null;
+  if (value.startsWith("https://cdn.donmai.us/") || value.startsWith("https://safebooru.org/")) return value;
+  return null;
+}
+
+function boardUrl(value: unknown, sourceName: string, postId: number): string | null {
+  if (typeof value !== "string" || value.length > 300) return null;
+  const expected =
+    sourceName === "Danbooru"
+      ? `https://danbooru.donmai.us/posts/${postId}`
+      : `https://safebooru.org/index.php?page=post&s=view&id=${postId}`;
+  return value === expected ? value : null;
+}
+
+function storedReview(body: unknown): StoredReview | null {
+  if (!body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  if (typeof record.id !== "string" || !/^[A-Za-z0-9-]{8,80}$/.test(record.id)) return null;
+  const sourceName = typeof record.sourceName === "string" && SOURCES.has(record.sourceName) ? record.sourceName : null;
+  if (!sourceName) return null;
+  if (typeof record.postId !== "number" || !Number.isInteger(record.postId) || record.postId < 1 || record.postId > 2_000_000_000) {
+    return null;
+  }
+  const imageUrl = pictureUrl(record.imageUrl);
+  const page = boardUrl(record.boardUrl, sourceName, record.postId);
+  const artist = text(record.artist, 200);
+  const like = text(record.like, 400);
+  const dislike = text(record.dislike, 400);
+  if (!imageUrl || !page || !artist || !like || !dislike) return null;
+  const score =
+    record.score === null
+      ? null
+      : typeof record.score === "number" && Number.isInteger(record.score) && record.score >= 1 && record.score <= 10
+        ? record.score
+        : undefined;
+  if (score === undefined) return null;
+  if (typeof record.savedAt !== "number" || !Number.isInteger(record.savedAt)) return null;
+  if (record.savedAt < Date.parse("2020-01-01T00:00:00Z") || record.savedAt > Date.now() + 86_400_000) return null;
+  return {
+    id: record.id,
+    postId: record.postId,
+    imageUrl,
+    artist,
+    boardUrl: page,
+    sourceName,
+    score,
+    like,
+    dislike,
+    savedAt: record.savedAt,
+  };
+}
+
+function sameSecret(given: string, expected: string): boolean {
+  const a = new TextEncoder().encode(given);
+  const b = new TextEncoder().encode(expected);
+  const len = Math.max(a.length, b.length, 1);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < len; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
+function refuse(): Response {
+  return Response.json({ error: REFUSAL }, { status: 401 });
+}
+
+async function rememberReview(request: Request, kv: RejectedKv): Promise<Response> {
+  let body: unknown;
+  try {
+    const textBody = await request.text();
+    if (textBody.length > 4000) return Response.json({ error: "empty" }, { status: 400 });
+    body = JSON.parse(textBody);
+  } catch {
+    return Response.json({ error: "empty" }, { status: 400 });
+  }
+  const review = storedReview(body);
+  if (!review) return Response.json({ error: "empty" }, { status: 400 });
+  await kv.put(`review:${review.id}`, JSON.stringify(review));
+  return new Response(null, { status: 204 });
+}
+
+async function storedReviews(kv: RejectedKv): Promise<StoredReview[]> {
+  const names: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await kv.list({ prefix: "review:", cursor });
+    for (const key of page.keys) names.push(key.name);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  const reviews: StoredReview[] = [];
+  for (let index = 0; index < names.length; index += 20) {
+    const values = await Promise.all(names.slice(index, index + 20).map((name) => kv.get(name)));
+    for (const value of values) {
+      if (!value) continue;
+      try {
+        const review = storedReview(JSON.parse(value));
+        if (review) reviews.push(review);
+      } catch {
+        // Skip a broken row. The rest of the list still shows.
+      }
+    }
+  }
+  reviews.sort((a, b) => b.savedAt - a.savedAt);
+  return reviews;
+}
+
+async function openNotes(request: Request, env: Env): Promise<Response> {
+  let password = "";
+  try {
+    const textBody = await request.text();
+    if (textBody.length > 200) return refuse();
+    const body = JSON.parse(textBody) as { password?: unknown };
+    if (!body || typeof body !== "object" || typeof body.password !== "string" || body.password.length > 100) {
+      return refuse();
+    }
+    password = body.password;
+  } catch {
+    return refuse();
+  }
+  if (!env.ADMIN_PASSWORD || !sameSecret(password, env.ADMIN_PASSWORD)) return refuse();
+  return Response.json({ reviews: await storedReviews(env.REVIEWS) });
+}
+
 async function hidden(url: URL, kv: RejectedKv): Promise<Response> {
   const postId = Number(url.searchParams.get("postId"));
   const id = readId(url.searchParams.get("sourceName"), postId);
@@ -100,6 +247,12 @@ export default {
       }
       if (url.pathname === "/api/reject" && request.method === "GET") {
         return withCors(await hidden(url, env.REJECTED), request);
+      }
+      if (url.pathname === "/api/review" && request.method === "POST") {
+        return withCors(await rememberReview(request, env.REVIEWS), request);
+      }
+      if (url.pathname === "/api/admin" && request.method === "POST") {
+        return withCors(await openNotes(request, env), request);
       }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
       if (url.pathname === "/api/piece") {

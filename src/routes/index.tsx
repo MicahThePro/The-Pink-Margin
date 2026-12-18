@@ -16,6 +16,7 @@ import {
   sayYes,
 } from "@/lib/natsuki-check";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
+import { publishReview } from "@/lib/publish-review";
 import { addReview, isOnShelf, shelfPieces, type Review } from "@/lib/reviews";
 import { skipFreshPiece } from "@/lib/skip-fresh";
 
@@ -231,6 +232,7 @@ function Desk() {
   function onFile(review: Review) {
     addReview(review);
     setNotice("On the shelf.");
+    void publishReview(review);
     void loadNext();
   }
 

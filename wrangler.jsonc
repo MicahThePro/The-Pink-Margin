@@ -12,6 +12,10 @@
     {
       "binding": "REJECTED",
       "id": "d9251320e6fe42fa9365106a059cd2c3"
+    },
+    {
+      "binding": "REVIEWS",
+      "id": "1b9a85feb2944b0b950c659e97f1430d"
     }
   ]
 }

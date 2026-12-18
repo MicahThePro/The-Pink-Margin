@@ -31,9 +31,11 @@ function write(relativePath, html) {
 
 const home = await render("/The-Pink-Margin/");
 const shelf = await render("/The-Pink-Margin/shelf");
+const admin = await render("/The-Pink-Margin/admin");
 write("index.html", home);
 write("404.html", home);
 write("shelf/index.html", shelf);
+write("admin/index.html", admin);
 writeFileSync(join(client, ".nojekyll"), "");
 mkdirSync(join(client, "__grok"), { recursive: true });
 writeFileSync(
@@ -60,4 +62,4 @@ writeFileSync(
     2,
   )}\n`,
 );
-console.log("[pages] wrote index.html, 404.html, shelf/index.html, .nojekyll, and the manifest");
+console.log("[pages] wrote index.html, 404.html, shelf/index.html, admin/index.html, .nojekyll, and the manifest");
