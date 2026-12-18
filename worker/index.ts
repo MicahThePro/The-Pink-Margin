@@ -245,9 +245,10 @@ async function hiddenPieces(kv: RejectedKv): Promise<HiddenPiece[]> {
     const piece = pieceFromId(id);
     if (!piece) continue;
     const value = await kv.get(`no:${id}`);
+    if (!value) continue;
     let imageUrl: string | null = null;
     let artist: string | null = null;
-    if (value && value !== "1") {
+    if (value !== "1") {
       try {
         const parsed = JSON.parse(value) as { imageUrl?: unknown; artist?: unknown };
         imageUrl = pictureUrl(parsed.imageUrl);
