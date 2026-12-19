@@ -25,7 +25,6 @@ import {
   publishRejection,
   sayBad,
   sayNo,
-  sayYes,
 } from "@/lib/natsuki-check";
 import { artistLabel, type Piece } from "@/lib/piece";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
@@ -743,7 +742,6 @@ function Desk({ character }: { character: CharacterId }) {
                 <PictureChecks
                   piece={piece}
                   character={character}
-                  onYes={() => sayYes(piece, character)}
                   onNo={() => void onNotNatsuki()}
                   onFlag={() => void onNotOkay()}
                 />

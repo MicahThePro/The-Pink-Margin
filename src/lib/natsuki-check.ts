@@ -73,13 +73,6 @@ export function questionSettled(piece: Pick<Piece, "sourceName" | "postId">, cha
   return memory.yes.includes(key) || memory.no.includes(key);
 }
 
-export function sayYes(piece: Pick<Piece, "sourceName" | "postId">, character: CharacterId = activeCharacter()) {
-  const key = pieceKey(piece);
-  const memory = read(character);
-  if (!memory.yes.includes(key)) memory.yes.push(key);
-  write(character, memory);
-}
-
 function apiOrigin(): string {
   const raw = import.meta.env.VITE_API_ORIGIN;
   if (!raw) return "";

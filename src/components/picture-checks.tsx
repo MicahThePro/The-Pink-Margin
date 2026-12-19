@@ -6,13 +6,11 @@ import type { Piece } from "@/lib/piece";
 export function PictureChecks({
   piece,
   character,
-  onYes,
   onNo,
   onFlag,
 }: {
   piece: Piece;
   character: CharacterId;
-  onYes: () => void;
   onNo: () => void;
   onFlag: () => void;
 }) {
@@ -45,13 +43,10 @@ export function PictureChecks({
             <div className="mt-2 flex gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  onYes();
-                  setAsking(false);
-                }}
+                onClick={() => setAsking(false)}
                 className="h-11 flex-1 rounded-lg border border-line bg-card px-3 text-sm font-medium text-ink"
               >
-                Yes
+                Cancel
               </button>
               <button
                 type="button"
