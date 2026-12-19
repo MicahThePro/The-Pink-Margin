@@ -1,1 +1,0 @@
-import{r as e}from"./useRouter-BOAPZDg1.js";import{t}from"./admin-page-ET0bhbze.js";var n=e();function r(){return(0,n.jsx)(t,{character:`natsuki`})}export{r as component};
