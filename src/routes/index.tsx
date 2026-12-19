@@ -52,26 +52,52 @@ function marks(visits: Visit[]): Marked<Visit>[] {
   return visits.map((visit) => mark(visit)!);
 }
 
+function GettingLine() {
+  return (
+    <p className="absolute inset-0 z-[1] flex items-center justify-center px-6 text-center text-sm text-ink">
+      <span className="rounded-full bg-card px-4 py-2">Getting one…</span>
+    </p>
+  );
+}
+
 function FillPicture({
   piece,
   live = false,
-  onReady,
+  onPainted,
   onBroken,
 }: {
   piece: Piece;
   live?: boolean;
-  onReady?: () => void;
+  onPainted?: () => void;
   onBroken?: () => void;
 }) {
-  const [ready, setReady] = useState(false);
+  const [painted, setPainted] = useState(false);
   const brokenRef = useRef(onBroken);
+  const paintedRef = useRef(onPainted);
   brokenRef.current = onBroken;
+  paintedRef.current = onPainted;
 
   useEffect(() => {
-    if (!live || ready) return;
+    if (!live || painted) return;
     const timer = window.setTimeout(() => brokenRef.current?.(), 20000);
     return () => window.clearTimeout(timer);
-  }, [live, ready, piece.imageUrl]);
+  }, [live, painted, piece.imageUrl]);
+
+  function markPainted(node: HTMLImageElement) {
+    const finish = () => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setPainted(true);
+          paintedRef.current?.();
+        });
+      });
+    };
+    if (typeof node.decode === "function") {
+      void node.decode().then(finish).catch(finish);
+      return;
+    }
+    finish();
+  }
 
   const name = artistLabel(piece.artist);
   const src = imageSrc(piece.imageUrl);
@@ -86,11 +112,7 @@ function FillPicture({
         draggable={false}
         className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
       />
-      {!ready && (
-        <p className="absolute inset-0 z-[1] flex items-center justify-center px-6 text-center text-sm text-ink">
-          <span className="rounded-full bg-card px-4 py-2">Getting one…</span>
-        </p>
-      )}
+      {!painted && <GettingLine />}
       <img
         src={src}
         alt={name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`}
@@ -98,18 +120,15 @@ function FillPicture({
         decoding="async"
         draggable={false}
         ref={(node) => {
-          if (node?.complete && node.naturalWidth > 0) setReady(true);
+          if (node?.complete && node.naturalWidth > 0) markPainted(node);
         }}
-        onLoad={() => {
-          setReady(true);
-          onReady?.();
-        }}
+        onLoad={(event) => markPainted(event.currentTarget)}
         onError={() => {
           if (live) onBroken?.();
         }}
         className={clsx(
-          "absolute inset-0 h-full w-full object-contain transition-opacity duration-200",
-          ready ? "opacity-100" : "opacity-0",
+          "absolute inset-0 h-full w-full object-contain",
+          painted ? "opacity-100" : "opacity-0",
         )}
       />
     </div>
@@ -123,6 +142,8 @@ function Desk() {
   const [open, setOpen] = useState(false);
   const [trailTick, setTrailTick] = useState(0);
   const [canGoBack, setCanGoBack] = useState(false);
+  const [waitingNext, setWaitingNext] = useState(false);
+  const [incoming, setIncoming] = useState<Piece | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -131,6 +152,10 @@ function Desk() {
   const openRef = useRef(false);
   const pendingRef = useRef<"next" | "prev" | null>(null);
   const holdBlank = useRef(false);
+  const waitingRef = useRef(false);
+  const incomingRef = useRef<Piece | null>(null);
+  const slideDone = useRef(false);
+  const paintedKeys = useRef(new Set<string>());
   const snapHome = useRef(false);
   const fallback = useRef(0);
   const wheelLock = useRef(0);
@@ -278,17 +303,43 @@ function Desk() {
     snapHome.current = true;
   }
 
-  function finishNext() {
+  function showWaiting() {
+    waitingRef.current = true;
+    setWaitingNext(true);
+  }
+
+  function clearWaiting() {
+    waitingRef.current = false;
+    setWaitingNext(false);
+  }
+
+  function notePainted(paintedPiece: Piece, live: boolean) {
+    const key = `${paintedPiece.sourceName}:${paintedPiece.postId}`;
+    paintedKeys.current.add(key);
+    if (!live || !waitingRef.current) return;
+    const current = pieceRef.current;
+    if (!current || `${current.sourceName}:${current.postId}` !== key) return;
+    if (incomingRef.current || pendingRef.current === "next" || holdBlank.current) return;
+    clearWaiting();
+  }
+
+  function acceptIncoming(next: Piece) {
+    const accepted = trailAccept(readTrail(), {
+      item: { piece: next, draft: { ...EMPTY_DRAFT } },
+      rejected: false,
+    });
+    writeTrail(accepted);
+    if (accepted.current) land(accepted.current.item);
+    incomingRef.current = null;
+    setIncoming(null);
+    snapHome.current = true;
+  }
+
+  function beginFetch() {
     if (swapLock.current) return;
-    const stepped = trailForward(readTrail());
-    if (!stepped.fetch && stepped.current) {
-      writeTrail(stepped);
-      land(stepped.current.item);
-      snapHome.current = true;
-      return;
-    }
     holdBlank.current = true;
     swapLock.current = true;
+    slideDone.current = false;
     const avoid = pieceId.current;
     const token = ++flight.current;
     void (async () => {
@@ -297,17 +348,32 @@ function Desk() {
       swapLock.current = false;
       holdBlank.current = false;
       if (!next) {
+        clearWaiting();
         paintLift(0, true);
         return;
       }
-      const accepted = trailAccept(readTrail(), {
-        item: { piece: next, draft: { ...EMPTY_DRAFT } },
-        rejected: false,
-      });
-      writeTrail(accepted);
-      if (accepted.current) land(accepted.current.item);
-      snapHome.current = true;
+      incomingRef.current = next;
+      setIncoming(next);
+      if (slideDone.current) acceptIncoming(next);
     })();
+  }
+
+  function finishNext() {
+    const stepped = trailForward(readTrail());
+    if (!stepped.fetch && stepped.current) {
+      writeTrail(stepped);
+      land(stepped.current.item);
+      snapHome.current = true;
+      const key = `${stepped.current.item.piece.sourceName}:${stepped.current.item.piece.postId}`;
+      if (paintedKeys.current.has(key)) clearWaiting();
+      return;
+    }
+    slideDone.current = true;
+    if (incomingRef.current) {
+      acceptIncoming(incomingRef.current);
+      return;
+    }
+    if (!swapLock.current) beginFetch();
   }
 
   function arm(action: "next" | "prev") {
@@ -322,6 +388,10 @@ function Desk() {
 
   function requestNext() {
     if (openRef.current || !pieceRef.current || pendingRef.current || swapLock.current) return;
+    const ahead = [...forward.current].reverse().find((visit) => !isRejected(visit.piece))?.piece ?? null;
+    const aheadKey = ahead ? `${ahead.sourceName}:${ahead.postId}` : "";
+    if (!ahead || !paintedKeys.current.has(aheadKey)) showWaiting();
+    if (!ahead) beginFetch();
     const height = frameRef.current?.clientHeight || window.innerHeight;
     pendingRef.current = "next";
     paintLift(-height, true);
@@ -335,6 +405,9 @@ function Desk() {
       holdBlank.current = false;
       swapLock.current = false;
       pendingRef.current = null;
+      incomingRef.current = null;
+      setIncoming(null);
+      clearWaiting();
       paintLift(0, true);
       return;
     }
@@ -632,7 +705,13 @@ function Desk() {
         <section className="relative h-full w-1/2 overflow-hidden" inert={open} aria-hidden={open}>
           <div ref={stackRef} className="absolute inset-0">
             <div className="absolute inset-x-0 bottom-full h-full bg-paper" aria-hidden="true">
-              {previous && <FillPicture key={`${previous.sourceName}:${previous.postId}`} piece={previous} />}
+              {previous && (
+                <FillPicture
+                  key={`${previous.sourceName}:${previous.postId}`}
+                  piece={previous}
+                  onPainted={() => notePainted(previous, false)}
+                />
+              )}
             </div>
             <div className="absolute inset-0 bg-paper-deep">
               {piece ? (
@@ -640,6 +719,7 @@ function Desk() {
                   key={`${piece.sourceName}:${piece.postId}`}
                   piece={piece}
                   live
+                  onPainted={() => notePainted(piece, true)}
                   onBroken={() => {
                     const failed = piece.postId;
                     closeRating(false);
@@ -650,9 +730,7 @@ function Desk() {
                   }}
                 />
               ) : (
-                <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted">
-                  Getting one…
-                </p>
+                <GettingLine />
               )}
               {piece && (
                 <PictureChecks
@@ -705,10 +783,31 @@ function Desk() {
                 </div>
               )}
             </div>
-            <div className="absolute inset-x-0 top-full h-full bg-paper" aria-hidden="true">
-              {upcoming && <FillPicture key={`${upcoming.sourceName}:${upcoming.postId}`} piece={upcoming} />}
+            <div className="absolute inset-x-0 top-full h-full bg-paper-deep" aria-hidden="true">
+              {incoming ? (
+                <FillPicture
+                  key={`${incoming.sourceName}:${incoming.postId}`}
+                  piece={incoming}
+                  onPainted={() => notePainted(incoming, false)}
+                />
+              ) : waitingNext ? (
+                <GettingLine />
+              ) : (
+                upcoming && (
+                  <FillPicture
+                    key={`${upcoming.sourceName}:${upcoming.postId}`}
+                    piece={upcoming}
+                    onPainted={() => notePainted(upcoming, false)}
+                  />
+                )
+              )}
             </div>
           </div>
+          {waitingNext && (
+            <div className="pointer-events-none absolute inset-0 z-30 bg-paper-deep">
+              <GettingLine />
+            </div>
+          )}
           <SiteHeader overlay />
         </section>
         <section className="h-full w-1/2" inert={!open} aria-hidden={!open}>
