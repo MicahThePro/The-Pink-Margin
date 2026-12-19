@@ -13,6 +13,23 @@ export function useFeedLock() {
     root.classList.add("feed-lock");
     body.classList.add("feed-lock");
 
+    const fit = () => {
+      const view = window.visualViewport;
+      const height = Math.round(view?.height ?? window.innerHeight);
+      const top = Math.round(view?.offsetTop ?? 0);
+      root.style.height = `${height}px`;
+      body.style.height = `${height}px`;
+      const feed = document.querySelector("[data-feed-root]");
+      if (feed instanceof HTMLElement) {
+        feed.style.top = `${top}px`;
+        feed.style.height = `${height}px`;
+      }
+    };
+    fit();
+    window.visualViewport?.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("scroll", fit);
+    window.addEventListener("resize", fit);
+
     let lastY = 0;
     const start = (event: TouchEvent) => {
       lastY = event.touches[0]?.clientY ?? 0;
@@ -44,6 +61,16 @@ export function useFeedLock() {
     return () => {
       root.classList.remove("feed-lock");
       body.classList.remove("feed-lock");
+      root.style.height = "";
+      body.style.height = "";
+      const feed = document.querySelector("[data-feed-root]");
+      if (feed instanceof HTMLElement) {
+        feed.style.top = "";
+        feed.style.height = "";
+      }
+      window.visualViewport?.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
       document.removeEventListener("touchstart", start);
       document.removeEventListener("touchmove", move);
       window.scrollTo(0, scrollY);

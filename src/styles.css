@@ -57,6 +57,9 @@ html.feed-lock body {
 }
 
 .feed-root {
+  height: 100svh;
+  height: 100dvh;
+  max-height: 100dvh;
   overflow: clip;
   touch-action: none;
   overscroll-behavior: none;

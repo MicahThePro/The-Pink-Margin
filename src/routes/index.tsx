@@ -74,28 +74,45 @@ function FillPicture({
   }, [live, ready, piece.imageUrl]);
 
   const name = artistLabel(piece.artist);
+  const src = imageSrc(piece.imageUrl);
   return (
-    <img
-      src={imageSrc(piece.imageUrl)}
-      alt={name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`}
-      referrerPolicy="no-referrer"
-      decoding="async"
-      draggable={false}
-      ref={(node) => {
-        if (node?.complete && node.naturalWidth > 0) setReady(true);
-      }}
-      onLoad={() => {
-        setReady(true);
-        onReady?.();
-      }}
-      onError={() => {
-        if (live) onBroken?.();
-      }}
-      className={clsx(
-        "absolute inset-0 h-full w-full object-cover transition-opacity duration-200",
-        ready ? "opacity-100" : "opacity-0",
+    <div className="absolute inset-0 overflow-hidden">
+      <img
+        src={src}
+        alt=""
+        aria-hidden="true"
+        referrerPolicy="no-referrer"
+        decoding="async"
+        draggable={false}
+        className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
+      />
+      {!ready && (
+        <p className="absolute inset-0 z-[1] flex items-center justify-center px-6 text-center text-sm text-ink">
+          <span className="rounded-full bg-card px-4 py-2">Getting one…</span>
+        </p>
       )}
-    />
+      <img
+        src={src}
+        alt={name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`}
+        referrerPolicy="no-referrer"
+        decoding="async"
+        draggable={false}
+        ref={(node) => {
+          if (node?.complete && node.naturalWidth > 0) setReady(true);
+        }}
+        onLoad={() => {
+          setReady(true);
+          onReady?.();
+        }}
+        onError={() => {
+          if (live) onBroken?.();
+        }}
+        className={clsx(
+          "absolute inset-0 h-full w-full object-contain transition-opacity duration-200",
+          ready ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </div>
   );
 }
 
@@ -609,13 +626,13 @@ function Desk() {
       data-rating={open ? "open" : "closed"}
       data-can-back={canGoBack ? "yes" : "no"}
       data-trail={trailTick}
-      className="feed-root fixed inset-0 overflow-clip bg-paper text-ink"
+      className="feed-root fixed top-0 right-0 left-0 overflow-clip bg-paper text-ink"
     >
       <div ref={trackRef} className="flex h-full w-[200%]">
         <section className="relative h-full w-1/2 overflow-hidden" inert={open} aria-hidden={open}>
           <div ref={stackRef} className="absolute inset-0">
             <div className="absolute inset-x-0 bottom-full h-full bg-paper" aria-hidden="true">
-              {previous && <FillPicture piece={previous} />}
+              {previous && <FillPicture key={`${previous.sourceName}:${previous.postId}`} piece={previous} />}
             </div>
             <div className="absolute inset-0 bg-paper-deep">
               {piece ? (
@@ -689,7 +706,7 @@ function Desk() {
               )}
             </div>
             <div className="absolute inset-x-0 top-full h-full bg-paper" aria-hidden="true">
-              {upcoming && <FillPicture piece={upcoming} />}
+              {upcoming && <FillPicture key={`${upcoming.sourceName}:${upcoming.postId}`} piece={upcoming} />}
             </div>
           </div>
           <SiteHeader overlay />
