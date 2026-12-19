@@ -803,11 +803,6 @@ function Desk() {
               )}
             </div>
           </div>
-          {waitingNext && (
-            <div className="pointer-events-none absolute inset-0 z-30 bg-paper-deep">
-              <GettingLine />
-            </div>
-          )}
           <SiteHeader overlay />
         </section>
         <section className="h-full w-1/2" inert={!open} aria-hidden={!open}>
