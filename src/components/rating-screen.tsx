@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ScorePicker } from "@/components/score-picker";
 import { fanartLabel, type CharacterId } from "@/lib/character";
+import { shelfPath } from "@/lib/character-path";
 import { imageSrc } from "@/lib/image-src";
 import { artistLabel, type Piece } from "@/lib/piece";
 import type { Draft } from "@/lib/place";
@@ -86,7 +87,7 @@ export function RatingScreen({
           Back
         </button>
         <Link
-          to="/shelf"
+          to={shelfPath(character)}
           className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink"
         >
           Shelf

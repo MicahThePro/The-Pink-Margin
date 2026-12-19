@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { isCharacter, type CharacterId } from "@/lib/character";
+import { characterFromPath } from "@/lib/character-path";
 
 const KEY = "pink-margin.character.v1";
 
@@ -38,5 +39,9 @@ export function useChosen(): CharacterId | null {
 }
 
 export function activeCharacter(): CharacterId {
+  if (typeof window !== "undefined") {
+    const fromPath = characterFromPath(window.location.pathname);
+    if (fromPath) return fromPath;
+  }
   return readChosen() ?? "natsuki";
 }

@@ -29,13 +29,25 @@ function write(relativePath, html) {
   writeFileSync(dest, html);
 }
 
-const home = await render("/The-Pink-Margin/");
-const shelf = await render("/The-Pink-Margin/shelf");
-const admin = await render("/The-Pink-Margin/admin");
-write("index.html", home);
-write("404.html", home);
-write("shelf/index.html", shelf);
-write("admin/index.html", admin);
+const pages = [
+  ["/", "index.html"],
+  ["/natsuki", "natsuki/index.html"],
+  ["/natsuki/shelf", "natsuki/shelf/index.html"],
+  ["/natsuki/admin", "natsuki/admin/index.html"],
+  ["/gojo", "gojo/index.html"],
+  ["/gojo/shelf", "gojo/shelf/index.html"],
+  ["/gojo/admin", "gojo/admin/index.html"],
+  ["/shelf", "shelf/index.html"],
+  ["/admin", "admin/index.html"],
+];
+
+const rendered = {};
+for (const [path, file] of pages) {
+  const pathname = path === "/" ? pagesBase : `${pagesBase.replace(/\/$/, "")}${path}`;
+  rendered[file] = await render(pathname);
+  write(file, rendered[file]);
+}
+write("404.html", rendered["index.html"]);
 writeFileSync(join(client, ".nojekyll"), "");
 mkdirSync(join(client, "__grok"), { recursive: true });
 writeFileSync(
@@ -62,4 +74,6 @@ writeFileSync(
     2,
   )}\n`,
 );
-console.log("[pages] wrote index.html, 404.html, shelf/index.html, admin/index.html, .nojekyll, and the manifest");
+console.log(
+  "[pages] wrote index.html, 404.html, character feeds, shelves, admin pages, .nojekyll, and the manifest",
+);

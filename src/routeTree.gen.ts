@@ -13,6 +13,12 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ShelfRouteImport } from './routes/shelf'
 import { Route as ApiImageRouteImport } from './routes/api/image'
+import { Route as GojoIndexRouteImport } from './routes/gojo.index'
+import { Route as GojoAdminRouteImport } from './routes/gojo.admin'
+import { Route as GojoShelfRouteImport } from './routes/gojo.shelf'
+import { Route as NatsukiIndexRouteImport } from './routes/natsuki.index'
+import { Route as NatsukiAdminRouteImport } from './routes/natsuki.admin'
+import { Route as NatsukiShelfRouteImport } from './routes/natsuki.shelf'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,18 +40,60 @@ const ApiImageRoute = ApiImageRouteImport.update({
   path: '/api/image',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GojoIndexRoute = GojoIndexRouteImport.update({
+  id: '/gojo/',
+  path: '/gojo/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GojoAdminRoute = GojoAdminRouteImport.update({
+  id: '/gojo/admin',
+  path: '/gojo/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GojoShelfRoute = GojoShelfRouteImport.update({
+  id: '/gojo/shelf',
+  path: '/gojo/shelf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NatsukiIndexRoute = NatsukiIndexRouteImport.update({
+  id: '/natsuki/',
+  path: '/natsuki/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NatsukiAdminRoute = NatsukiAdminRouteImport.update({
+  id: '/natsuki/admin',
+  path: '/natsuki/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NatsukiShelfRoute = NatsukiShelfRouteImport.update({
+  id: '/natsuki/shelf',
+  path: '/natsuki/shelf',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/shelf': typeof ShelfRoute
   '/api/image': typeof ApiImageRoute
+  '/gojo/admin': typeof GojoAdminRoute
+  '/gojo/shelf': typeof GojoShelfRoute
+  '/natsuki/admin': typeof NatsukiAdminRoute
+  '/natsuki/shelf': typeof NatsukiShelfRoute
+  '/gojo/': typeof GojoIndexRoute
+  '/natsuki/': typeof NatsukiIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/shelf': typeof ShelfRoute
   '/api/image': typeof ApiImageRoute
+  '/gojo/admin': typeof GojoAdminRoute
+  '/gojo/shelf': typeof GojoShelfRoute
+  '/natsuki/admin': typeof NatsukiAdminRoute
+  '/natsuki/shelf': typeof NatsukiShelfRoute
+  '/gojo': typeof GojoIndexRoute
+  '/natsuki': typeof NatsukiIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +101,50 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/shelf': typeof ShelfRoute
   '/api/image': typeof ApiImageRoute
+  '/gojo/admin': typeof GojoAdminRoute
+  '/gojo/shelf': typeof GojoShelfRoute
+  '/natsuki/admin': typeof NatsukiAdminRoute
+  '/natsuki/shelf': typeof NatsukiShelfRoute
+  '/gojo/': typeof GojoIndexRoute
+  '/natsuki/': typeof NatsukiIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin' | '/shelf' | '/api/image'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/shelf'
+    | '/api/image'
+    | '/gojo/admin'
+    | '/gojo/shelf'
+    | '/natsuki/admin'
+    | '/natsuki/shelf'
+    | '/gojo/'
+    | '/natsuki/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/shelf' | '/api/image'
-  id: '__root__' | '/' | '/admin' | '/shelf' | '/api/image'
+  to:
+    | '/'
+    | '/admin'
+    | '/shelf'
+    | '/api/image'
+    | '/gojo/admin'
+    | '/gojo/shelf'
+    | '/natsuki/admin'
+    | '/natsuki/shelf'
+    | '/gojo'
+    | '/natsuki'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/shelf'
+    | '/api/image'
+    | '/gojo/admin'
+    | '/gojo/shelf'
+    | '/natsuki/admin'
+    | '/natsuki/shelf'
+    | '/gojo/'
+    | '/natsuki/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +152,12 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   ShelfRoute: typeof ShelfRoute
   ApiImageRoute: typeof ApiImageRoute
+  GojoAdminRoute: typeof GojoAdminRoute
+  GojoShelfRoute: typeof GojoShelfRoute
+  NatsukiAdminRoute: typeof NatsukiAdminRoute
+  NatsukiShelfRoute: typeof NatsukiShelfRoute
+  GojoIndexRoute: typeof GojoIndexRoute
+  NatsukiIndexRoute: typeof NatsukiIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +190,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiImageRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/gojo/': {
+      id: '/gojo/'
+      path: '/gojo'
+      fullPath: '/gojo/'
+      preLoaderRoute: typeof GojoIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gojo/admin': {
+      id: '/gojo/admin'
+      path: '/gojo/admin'
+      fullPath: '/gojo/admin'
+      preLoaderRoute: typeof GojoAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gojo/shelf': {
+      id: '/gojo/shelf'
+      path: '/gojo/shelf'
+      fullPath: '/gojo/shelf'
+      preLoaderRoute: typeof GojoShelfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/natsuki/': {
+      id: '/natsuki/'
+      path: '/natsuki'
+      fullPath: '/natsuki/'
+      preLoaderRoute: typeof NatsukiIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/natsuki/admin': {
+      id: '/natsuki/admin'
+      path: '/natsuki/admin'
+      fullPath: '/natsuki/admin'
+      preLoaderRoute: typeof NatsukiAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/natsuki/shelf': {
+      id: '/natsuki/shelf'
+      path: '/natsuki/shelf'
+      fullPath: '/natsuki/shelf'
+      preLoaderRoute: typeof NatsukiShelfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +240,12 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   ShelfRoute: ShelfRoute,
   ApiImageRoute: ApiImageRoute,
+  GojoAdminRoute: GojoAdminRoute,
+  GojoShelfRoute: GojoShelfRoute,
+  NatsukiAdminRoute: NatsukiAdminRoute,
+  NatsukiShelfRoute: NatsukiShelfRoute,
+  GojoIndexRoute: GojoIndexRoute,
+  NatsukiIndexRoute: NatsukiIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
