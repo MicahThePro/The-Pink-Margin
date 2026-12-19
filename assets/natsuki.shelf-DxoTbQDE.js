@@ -1,0 +1,1 @@
+import{r as e}from"./useRouter-BOAPZDg1.js";import{t}from"./shelf-page-DO_ssa7Y.js";var n=e();function r(){return(0,n.jsx)(t,{character:`natsuki`})}export{r as component};
