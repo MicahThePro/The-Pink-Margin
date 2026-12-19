@@ -4,6 +4,7 @@ import { SiteHeader } from "@/components/site-header";
 import { characterName, parseCharacter, type CharacterId } from "@/lib/character";
 import { writeChosen } from "@/lib/chosen-character";
 import { imageSrc } from "@/lib/image-src";
+import { catchUp } from "@/lib/catch-up";
 import { mergeNotes } from "@/lib/merge-notes";
 import { artistLabel } from "@/lib/piece";
 import { publishReviews, withholdNotes } from "@/lib/publish-review";
@@ -199,6 +200,7 @@ export function AdminPage({ character }: { character: CharacterId }) {
       if (!password || stopped || refreshing.current || busyRef.current) return;
       if (document.visibilityState === "hidden") return;
       refreshing.current = true;
+      await catchUp();
       const result = await askForNotes(password);
       refreshing.current = false;
       if (stopped || sessionRef.current !== password) return;
@@ -275,6 +277,7 @@ export function AdminPage({ character }: { character: CharacterId }) {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
+    await catchUp();
     const result = await askForNotes(password);
     if ("error" in result) {
       setPassword("");

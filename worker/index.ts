@@ -2,7 +2,7 @@ import { parseCharacter, type CharacterId } from "../src/lib/character";
 import { drawFreshPiece } from "../src/server/fanart.server";
 import { proxyImage } from "../src/server/image-proxy";
 import { addCatalogId, catalogIds, removeCatalogId } from "./catalog";
-import { heldPieceIds, holdPicture, releasePicture } from "./held";
+import { heldPieceIds, heldReviewIds, holdPicture, releasePicture } from "./held";
 
 const PAGES_ORIGIN = "https://micahthepro.github.io";
 const SOURCES = new Set(["Danbooru", "Safebooru"]);
@@ -247,6 +247,10 @@ async function rememberReview(request: Request, kv: RejectedKv): Promise<Respons
   const review = storedReview(body);
   if (!review) return Response.json({ error: "empty" }, { status: 400 });
   if (await kv.get(`gone:${review.id}`)) return new Response(null, { status: 204 });
+  const held = await heldReviewIds(kv, review.sourceName, review.postId, review.character);
+  for (const id of held) {
+    if (id !== review.id && (await kv.get(`review:${id}`))) return new Response(null, { status: 204 });
+  }
   await kv.put(`review:${review.id}`, JSON.stringify(review));
   await addCatalogId(kv, "catalog:reviews", review.id);
   await holdPicture(kv, review.sourceName, review.postId, review.id, review.character);

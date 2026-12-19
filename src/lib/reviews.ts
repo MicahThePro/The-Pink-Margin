@@ -130,7 +130,9 @@ export function isOnShelf(piece: { sourceName: string; postId: number }): boolea
 
 export function addReview(review: Review) {
   const character = activeCharacter();
-  write([{ ...review, character }, ...read()]);
+  const current = read();
+  if (current.some((item) => item.sourceName === review.sourceName && item.postId === review.postId)) return;
+  write([{ ...review, character }, ...current]);
 }
 
 export function removeReview(id: string) {

@@ -166,6 +166,7 @@ function Desk({ character }: { character: CharacterId }) {
   const fallback = useRef(0);
   const wheelLock = useRef(0);
   const swapLock = useRef(false);
+  const filing = useRef(false);
   const flight = useRef(0);
   const alive = useRef(true);
   const back = useRef<Visit[]>([]);
@@ -219,6 +220,7 @@ function Desk({ character }: { character: CharacterId }) {
   }
 
   function land(visit: Visit) {
+    filing.current = false;
     setPiece(visit.piece);
     setDraft(visit.draft);
     setNotice(isOnShelf(visit.piece) ? "On the shelf." : null);
@@ -475,10 +477,12 @@ function Desk({ character }: { character: CharacterId }) {
   }
 
   function onFile(review: Review) {
+    if (filing.current) return;
     if (isOnShelf(review)) {
       setNotice("On the shelf.");
       return;
     }
+    filing.current = true;
     addReview({ ...review, character });
     setNotice("On the shelf.");
     void publishReview({ ...review, character });

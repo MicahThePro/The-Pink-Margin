@@ -67,6 +67,15 @@ export async function releasePicture(
   } else await kv.put(key, JSON.stringify(ids));
 }
 
+export async function heldReviewIds(
+  kv: Kv,
+  sourceName: string,
+  postId: number,
+  character: CharacterId = "natsuki",
+): Promise<string[]> {
+  return readIds(kv, savedKey(character, sourceName, postId));
+}
+
 export async function heldPieceIds(kv: Kv, character: CharacterId = "natsuki"): Promise<Set<string>> {
   return new Set(await catalogIds(kv, savedCatalogKey(character), savedPrefix(character)));
 }

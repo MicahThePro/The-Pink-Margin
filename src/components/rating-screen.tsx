@@ -33,6 +33,7 @@ export function RatingScreen({
 }) {
   const reviews = useReviews();
   const backRef = useRef<HTMLButtonElement>(null);
+  const filed = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const pieceKey = piece ? `${piece.sourceName}:${piece.postId}` : "";
 
@@ -42,10 +43,11 @@ export function RatingScreen({
 
   useEffect(() => {
     setError(null);
+    filed.current = false;
   }, [pieceKey]);
 
   function file() {
-    if (!piece) return;
+    if (!piece || filed.current) return;
     const liked = draft.like.trim();
     const disliked = draft.dislike.trim();
     if (liked.length === 0 || disliked.length === 0) {
@@ -57,6 +59,7 @@ export function RatingScreen({
       return;
     }
     setError(null);
+    filed.current = true;
     onFile({
       id: crypto.randomUUID(),
       postId: piece.postId,

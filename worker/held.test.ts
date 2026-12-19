@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { holdPicture, heldPieceIds, pieceIsHeld, releasePicture, type Kv } from "./held.ts";
+import { holdPicture, heldPieceIds, heldReviewIds, pieceIsHeld, releasePicture, type Kv } from "./held.ts";
 
 function memoryKv(): Kv {
   const rows = new Map<string, string>();
@@ -49,6 +49,13 @@ test("one remaining note still keeps the picture back", async () => {
   await releasePicture(kv, saved.sourceName, saved.postId, "abcdefgh");
   const held = await heldPieceIds(kv);
   assert.equal(pieceIsHeld(held, saved.sourceName, saved.postId), true);
+});
+
+test("a held picture lists the note that saved it", async () => {
+  const kv = memoryKv();
+  await holdPicture(kv, saved.sourceName, saved.postId, "abcdefgh", "gojo");
+  assert.deepEqual(await heldReviewIds(kv, saved.sourceName, saved.postId, "gojo"), ["abcdefgh"]);
+  assert.deepEqual(await heldReviewIds(kv, saved.sourceName, saved.postId, "natsuki"), []);
 });
 
 test("a saved Gojo picture does not hide the same Natsuki post", async () => {
