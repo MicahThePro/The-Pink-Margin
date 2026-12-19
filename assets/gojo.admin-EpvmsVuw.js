@@ -1,1 +1,0 @@
-import{r as e}from"./useRouter-BOAPZDg1.js";import{t}from"./admin-page-CWIeWC9B.js";var n=e();function r(){return(0,n.jsx)(t,{character:`gojo`})}export{r as component};
