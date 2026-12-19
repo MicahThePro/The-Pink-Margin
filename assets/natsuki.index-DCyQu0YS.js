@@ -1,1 +1,0 @@
-import{r as e}from"./useRouter-BOAPZDg1.js";import{t}from"./picture-feed-CV--w_5O.js";var n=e();function r(){return(0,n.jsx)(t,{character:`natsuki`})}export{r as component};
