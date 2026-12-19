@@ -1,22 +1,32 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { clsx } from "clsx";
-import { useEffect, useRef, useState } from "react";
-import { CritiqueForm } from "@/components/critique-form";
-import { PieceFrame } from "@/components/piece-frame";
+import { ExternalLink } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PictureChecks } from "@/components/picture-checks";
+import { RatingScreen } from "@/components/rating-screen";
 import { SiteHeader } from "@/components/site-header";
-import type { Piece } from "@/lib/piece";
+import {
+  axisLock,
+  horizontalCommit,
+  panLift,
+  verticalCommit,
+  wheelDirection,
+} from "@/lib/feed-gesture";
+import { useFeedLock } from "@/lib/feed-lock";
+import { trailAccept, trailBack, trailForward, trailHide, type Marked, type Trail } from "@/lib/feed-trail";
 import { fetchNextPiece } from "@/lib/fetch-piece";
+import { imageSrc } from "@/lib/image-src";
 import {
   hiddenForEveryone,
   isRejected,
   pieceKey,
   publishFlag,
   publishRejection,
-  questionSettled,
   sayBad,
   sayNo,
   sayYes,
 } from "@/lib/natsuki-check";
+import { artistLabel, type Piece } from "@/lib/piece";
 import { EMPTY_DRAFT, readPlace, writePlace, type Draft } from "@/lib/place";
 import { publishReview } from "@/lib/publish-review";
 import { addReview, isOnShelf, shelfPieces, type Review } from "@/lib/reviews";
@@ -28,17 +38,90 @@ export const Route = createFileRoute("/")({
 
 const ROUND = 24;
 
+type Visit = { piece: Piece; draft: Draft };
+
+function mark(visit: Visit | null): Marked<Visit> | null {
+  if (!visit) return null;
+  return {
+    item: { piece: visit.piece, draft: { ...visit.draft } },
+    rejected: isRejected(visit.piece),
+  };
+}
+
+function marks(visits: Visit[]): Marked<Visit>[] {
+  return visits.map((visit) => mark(visit)!);
+}
+
+function FillPicture({
+  piece,
+  live = false,
+  onReady,
+  onBroken,
+}: {
+  piece: Piece;
+  live?: boolean;
+  onReady?: () => void;
+  onBroken?: () => void;
+}) {
+  const [ready, setReady] = useState(false);
+  const brokenRef = useRef(onBroken);
+  brokenRef.current = onBroken;
+
+  useEffect(() => {
+    if (!live || ready) return;
+    const timer = window.setTimeout(() => brokenRef.current?.(), 20000);
+    return () => window.clearTimeout(timer);
+  }, [live, ready, piece.imageUrl]);
+
+  const name = artistLabel(piece.artist);
+  return (
+    <img
+      src={imageSrc(piece.imageUrl)}
+      alt={name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`}
+      referrerPolicy="no-referrer"
+      decoding="async"
+      draggable={false}
+      ref={(node) => {
+        if (node?.complete && node.naturalWidth > 0) setReady(true);
+      }}
+      onLoad={() => {
+        setReady(true);
+        onReady?.();
+      }}
+      onError={() => {
+        if (live) onBroken?.();
+      }}
+      className={clsx(
+        "absolute inset-0 h-full w-full object-cover transition-opacity duration-200",
+        ready ? "opacity-100" : "opacity-0",
+      )}
+    />
+  );
+}
+
 function Desk() {
   const [piece, setPiece] = useState<Piece | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
-  const swapLock = useRef(false);
-  const search = useRef(0);
-  const alive = useRef(true);
+  const [open, setOpen] = useState(false);
+  const [trailTick, setTrailTick] = useState(0);
   const [canGoBack, setCanGoBack] = useState(false);
-  const back = useRef<{ piece: Piece; draft: Draft }[]>([]);
-  const forward = useRef<{ piece: Piece; draft: Draft }[]>([]);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const stackRef = useRef<HTMLDivElement>(null);
+  const liftRef = useRef(0);
+  const shiftRef = useRef(0);
+  const openRef = useRef(false);
+  const pendingRef = useRef<"next" | "prev" | null>(null);
+  const holdBlank = useRef(false);
+  const snapHome = useRef(false);
+  const fallback = useRef(0);
+  const wheelLock = useRef(0);
+  const swapLock = useRef(false);
+  const flight = useRef(0);
+  const alive = useRef(true);
+  const back = useRef<Visit[]>([]);
+  const forward = useRef<Visit[]>([]);
   const seenOnShelf = useRef(new Set<string>());
   const released = useRef(new Set<string>());
   const pieceRef = useRef<Piece | null>(null);
@@ -47,26 +130,50 @@ function Desk() {
   pieceRef.current = piece;
   pieceId.current = piece?.postId ?? null;
   draftRef.current = draft;
+  openRef.current = open;
 
-  async function takePiece(avoid: number | null, stopped: () => boolean): Promise<Piece | null> {
-    let skip = avoid;
-    while (!stopped()) {
-      for (let tried = 0; tried < ROUND; tried++) {
-        if (stopped()) return null;
-        try {
-          const candidate = await fetchNextPiece();
-          if (stopped()) return null;
-          if (isRejected(candidate) || (skip !== null && candidate.postId === skip)) continue;
-          if (skipFreshPiece(candidate, shelfPieces(), scoredKeys(), released.current)) continue;
-          return candidate;
-        } catch {
-          // Unusable response. The next try is the same as this one.
-        }
-      }
-      skip = null;
-      await new Promise((resolve) => setTimeout(resolve, 400));
-    }
-    return null;
+  useFeedLock();
+
+  function paintLift(y: number, anim: boolean) {
+    liftRef.current = y;
+    const el = stackRef.current;
+    if (!el) return;
+    el.style.transition = anim ? "transform 280ms ease-out" : "none";
+    el.style.transform = `translate3d(0, ${y}px, 0)`;
+  }
+
+  function paintShift(x: number, anim: boolean) {
+    shiftRef.current = x;
+    const el = trackRef.current;
+    if (!el) return;
+    el.style.transition = anim ? "transform 260ms ease-out" : "none";
+    el.style.transform = `translate3d(${x}px, 0, 0)`;
+  }
+
+  function currentVisit(): Visit | null {
+    if (!pieceRef.current) return null;
+    return { piece: pieceRef.current, draft: { ...draftRef.current } };
+  }
+
+  function readTrail(): Trail<Visit> {
+    return {
+      back: marks(back.current),
+      forward: marks(forward.current),
+      current: mark(currentVisit()),
+    };
+  }
+
+  function writeTrail(trail: Trail<Visit>) {
+    back.current = trail.back.map((item) => item.item);
+    forward.current = trail.forward.map((item) => item.item);
+    setCanGoBack(back.current.some((visit) => !isRejected(visit.piece)));
+    setTrailTick((tick) => tick + 1);
+  }
+
+  function land(visit: Visit) {
+    setPiece(visit.piece);
+    setDraft(visit.draft);
+    setNotice(isOnShelf(visit.piece) ? "On the shelf." : null);
   }
 
   function rememberShelf() {
@@ -93,126 +200,195 @@ function Desk() {
     return keys;
   }
 
-  function adopt(next: Piece, nextDraft: Draft) {
-    setPiece(next);
-    setDraft(nextDraft);
-  }
-
-  function snapshot() {
-    const current = pieceRef.current;
-    if (!current || isRejected(current)) return null;
-    return { piece: current, draft: { ...draftRef.current } };
-  }
-
-  function land(visit: { piece: Piece; draft: Draft }) {
-    adopt(visit.piece, visit.draft);
-    setNotice(isOnShelf(visit.piece) ? "On the shelf." : null);
-  }
-
-  function popForward() {
-    while (forward.current.length > 0) {
-      const next = forward.current.pop();
-      if (next && !isRejected(next.piece)) return next;
+  async function takePiece(avoid: number | null, stopped: () => boolean): Promise<Piece | null> {
+    let skip = avoid;
+    while (!stopped()) {
+      for (let tried = 0; tried < ROUND; tried++) {
+        if (stopped()) return null;
+        try {
+          const candidate = await fetchNextPiece();
+          if (stopped()) return null;
+          if (isRejected(candidate) || (skip !== null && candidate.postId === skip)) continue;
+          if (skipFreshPiece(candidate, shelfPieces(), scoredKeys(), released.current)) continue;
+          return candidate;
+        } catch {
+          // Unusable response. The next try is the same as this one.
+        }
+      }
+      skip = null;
+      await new Promise((resolve) => setTimeout(resolve, 400));
     }
     return null;
   }
 
-  function onPrevious() {
-    const current = snapshot();
-    while (back.current.length > 0) {
-      const prev = back.current.pop();
-      if (!prev || isRejected(prev.piece)) continue;
-      if (current) forward.current.push(current);
-      setCanGoBack(back.current.length > 0);
-      land(prev);
-      return;
-    }
-    setCanGoBack(false);
+  function openRating() {
+    if (!pieceRef.current || openRef.current || pendingRef.current || holdBlank.current) return;
+    openRef.current = true;
+    setOpen(true);
+    const width = frameRef.current?.clientWidth || window.innerWidth;
+    paintShift(-width, true);
   }
 
-  async function loadNext() {
-    const current = snapshot();
-    const ahead = popForward();
-    if (ahead) {
-      if (current) {
-        back.current.push(current);
-        setCanGoBack(true);
-      }
-      land(ahead);
+  function closeRating(anim = true) {
+    openRef.current = false;
+    setOpen(false);
+    paintShift(0, anim);
+  }
+
+  function settleLift() {
+    if (pendingRef.current) return;
+    const height = frameRef.current?.clientHeight || window.innerHeight;
+    if (holdBlank.current && liftRef.current < -height * 0.5) {
+      paintLift(-height, true);
       return;
     }
-    setLoading(true);
-    const next = await takePiece(pieceId.current, () => !alive.current);
-    if (next) {
-      if (current) {
-        back.current.push(current);
-        setCanGoBack(true);
-      }
-      adopt(next, EMPTY_DRAFT);
-      setNotice(isOnShelf(next) ? "On the shelf." : null);
+    paintLift(0, true);
+  }
+
+  function settleShift() {
+    const width = frameRef.current?.clientWidth || window.innerWidth;
+    paintShift(openRef.current ? -width : 0, true);
+  }
+
+  function finishPrev() {
+    const stepped = trailBack(readTrail());
+    if (!stepped.moved || !stepped.current) {
+      paintLift(0, true);
+      return;
     }
-    setLoading(false);
+    writeTrail(stepped);
+    land(stepped.current.item);
+    snapHome.current = true;
+  }
+
+  function finishNext() {
+    if (swapLock.current) return;
+    const stepped = trailForward(readTrail());
+    if (!stepped.fetch && stepped.current) {
+      writeTrail(stepped);
+      land(stepped.current.item);
+      snapHome.current = true;
+      return;
+    }
+    holdBlank.current = true;
+    swapLock.current = true;
+    const avoid = pieceId.current;
+    const token = ++flight.current;
+    void (async () => {
+      const next = await takePiece(avoid, () => !alive.current || flight.current !== token);
+      if (flight.current !== token) return;
+      swapLock.current = false;
+      holdBlank.current = false;
+      if (!next) {
+        paintLift(0, true);
+        return;
+      }
+      const accepted = trailAccept(readTrail(), {
+        item: { piece: next, draft: { ...EMPTY_DRAFT } },
+        rejected: false,
+      });
+      writeTrail(accepted);
+      if (accepted.current) land(accepted.current.item);
+      snapHome.current = true;
+    })();
+  }
+
+  function arm(action: "next" | "prev") {
+    window.clearTimeout(fallback.current);
+    fallback.current = window.setTimeout(() => {
+      if (pendingRef.current !== action) return;
+      pendingRef.current = null;
+      if (action === "next") finishNext();
+      else finishPrev();
+    }, 420);
+  }
+
+  function requestNext() {
+    if (openRef.current || !pieceRef.current || pendingRef.current || swapLock.current) return;
+    const height = frameRef.current?.clientHeight || window.innerHeight;
+    pendingRef.current = "next";
+    paintLift(-height, true);
+    arm("next");
+  }
+
+  function requestPrev() {
+    if (openRef.current || pendingRef.current) return;
+    if (holdBlank.current) {
+      flight.current += 1;
+      holdBlank.current = false;
+      swapLock.current = false;
+      pendingRef.current = null;
+      paintLift(0, true);
+      return;
+    }
+    if (!back.current.some((visit) => !isRejected(visit.piece))) {
+      paintLift(0, true);
+      return;
+    }
+    const height = frameRef.current?.clientHeight || window.innerHeight;
+    pendingRef.current = "prev";
+    paintLift(height, true);
+    arm("prev");
+  }
+
+  async function fetchFresh(avoid: number | null) {
+    if (swapLock.current) return;
+    swapLock.current = true;
+    const token = ++flight.current;
+    const next = await takePiece(avoid, () => !alive.current || flight.current !== token);
+    swapLock.current = false;
+    if (flight.current !== token || !next) return;
+    const accepted = trailAccept(
+      { back: marks(back.current), forward: marks(forward.current), current: null },
+      { item: { piece: next, draft: { ...EMPTY_DRAFT } }, rejected: false },
+    );
+    writeTrail(accepted);
+    land({ piece: next, draft: { ...EMPTY_DRAFT } });
   }
 
   async function movePast(current: Piece) {
-    back.current = back.current.filter((visit) => !isRejected(visit.piece));
-    forward.current = forward.current.filter((visit) => !isRejected(visit.piece));
-    setCanGoBack(back.current.length > 0);
-    if (forward.current.length > 0) {
-      await loadNext();
-      return;
+    const stepped = trailHide(readTrail());
+    writeTrail(stepped);
+    if (!stepped.fetch && stepped.current) {
+      land(stepped.current.item);
+      snapHome.current = true;
+    } else {
+      setPiece(null);
+      setDraft(EMPTY_DRAFT);
+      setNotice(null);
+      paintLift(0, false);
     }
-    swapLock.current = true;
-    setPiece(null);
-    setDraft(EMPTY_DRAFT);
-    setNotice(null);
-    setLoading(true);
-    const next = await takePiece(current.postId, () => !alive.current);
-    if (next) {
-      adopt(next, EMPTY_DRAFT);
-      setNotice(isOnShelf(next) ? "On the shelf." : null);
-    }
-    setLoading(false);
-    swapLock.current = false;
+    closeRating(true);
+    if (stepped.fetch) await fetchFresh(current.postId);
   }
 
   async function onNotNatsuki() {
-    if (!piece || swapLock.current) return;
-    const current = piece;
+    if (!pieceRef.current || swapLock.current) return;
+    const current = pieceRef.current;
     sayNo(current);
     await publishRejection(current);
     await movePast(current);
   }
 
   async function onNotOkay() {
-    if (!piece || swapLock.current) return;
-    const current = piece;
+    if (!pieceRef.current || swapLock.current) return;
+    const current = pieceRef.current;
     sayBad(current);
     await publishFlag(current);
     await movePast(current);
   }
 
-  function onImageReady() {
-    search.current += 1;
-    swapLock.current = false;
-    setLoading(false);
+  function onFile(review: Review) {
+    addReview(review);
+    setNotice("On the shelf.");
+    void publishReview(review);
   }
 
-  async function onImageBroken() {
-    if (swapLock.current) return;
-    swapLock.current = true;
-    const token = ++search.current;
-    const failedId = pieceId.current;
-    setLoading(true);
-    const next = await takePiece(failedId, () => !alive.current || search.current !== token);
-    if (search.current !== token) {
-      swapLock.current = false;
-      return;
-    }
-    if (next) adopt(next, EMPTY_DRAFT);
-    setLoading(false);
-    swapLock.current = false;
-  }
+  useLayoutEffect(() => {
+    if (!snapHome.current) return;
+    snapHome.current = false;
+    paintLift(0, false);
+  }, [piece?.sourceName, piece?.postId, trailTick]);
 
   useEffect(() => {
     if (!piece) return;
@@ -227,15 +403,12 @@ function Desk() {
     void (async () => {
       if (saved && !isRejected(saved.piece) && !(await hiddenForEveryone(saved.piece))) {
         if (cancel) return;
-        adopt(saved.piece, saved.draft);
-        setNotice(isOnShelf(saved.piece) ? "On the shelf." : null);
-        setLoading(false);
+        land(saved);
         return;
       }
       const next = await takePiece(saved?.piece.postId ?? null, () => cancel);
       if (cancel) return;
-      if (next) adopt(next, kept);
-      setLoading(false);
+      if (next) land({ piece: next, draft: kept });
     })();
     return () => {
       cancel = true;
@@ -243,65 +416,287 @@ function Desk() {
     };
   }, []);
 
-  function onFile(review: Review) {
-    addReview(review);
-    setNotice("On the shelf.");
-    void publishReview(review);
-    void loadNext();
-  }
+  useEffect(() => {
+    const node = frameRef.current;
+    const stack = stackRef.current;
+    if (!node || !stack) return;
+
+    let pointer: {
+      id: number;
+      x: number;
+      y: number;
+      axis: "x" | "y" | null;
+      scroll: boolean;
+      lift: number;
+      shift: number;
+    } | null = null;
+    let swallow = false;
+
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0 || pointer) return;
+      pointer = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        axis: null,
+        scroll: event.target instanceof Element && Boolean(event.target.closest("[data-feed-scroll]")),
+        lift: liftRef.current,
+        shift: shiftRef.current,
+      };
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      if (!pointer.axis) {
+        pointer.axis = axisLock(dx, dy);
+        if (!pointer.axis) return;
+        if (pointer.axis === "y" && pointer.scroll) {
+          pointer = null;
+          return;
+        }
+        node.setPointerCapture(event.pointerId);
+      }
+      swallow = true;
+      if (pointer.axis === "x") {
+        const width = node.clientWidth;
+        paintShift(Math.max(-width, Math.min(0, pointer.shift + dx)), false);
+        return;
+      }
+      if (openRef.current) return;
+      const height = node.clientHeight || window.innerHeight;
+      const canPull = back.current.some((visit) => !isRejected(visit.piece)) || holdBlank.current;
+      paintLift(panLift(pointer.lift, dy, height, canPull), false);
+    };
+
+    const onUp = (event: PointerEvent) => {
+      if (!pointer || event.pointerId !== pointer.id) return;
+      const dx = event.clientX - pointer.x;
+      const dy = event.clientY - pointer.y;
+      const axis = pointer.axis;
+      pointer = null;
+      if (event.type === "pointercancel") {
+        settleLift();
+        settleShift();
+        return;
+      }
+      if (axis === "x") {
+        const width = node.clientWidth;
+        const flicked = horizontalCommit(dx, width, openRef.current);
+        const past = shiftRef.current < -width / 2;
+        if (!openRef.current && (flicked === "open" || past)) openRating();
+        else if (openRef.current && (flicked === "close" || !past)) closeRating();
+        else settleShift();
+        return;
+      }
+      if (axis === "y" && !openRef.current) {
+        const height = node.clientHeight || window.innerHeight;
+        const flicked = verticalCommit(dy, height);
+        if (flicked === "next" || liftRef.current < -height * 0.45) requestNext();
+        else if (flicked === "prev" || liftRef.current > height * 0.45) requestPrev();
+        else settleLift();
+      }
+    };
+
+    const onClick = (event: MouseEvent) => {
+      if (!swallow) return;
+      swallow = false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      if (openRef.current) return;
+      event.preventDefault();
+      if (pendingRef.current || swapLock.current) return;
+      if (Math.abs(event.deltaY) < 12) return;
+      const now = Date.now();
+      if (now < wheelLock.current) return;
+      const direction = wheelDirection(event.deltaY);
+      if (!direction) return;
+      wheelLock.current = now + 520;
+      if (direction === "next") requestNext();
+      else requestPrev();
+    };
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      const typing =
+        target instanceof HTMLElement &&
+        (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable);
+      if (event.key === "Escape" && openRef.current) {
+        event.preventDefault();
+        closeRating();
+        return;
+      }
+      if (typing) return;
+      if (openRef.current) {
+        if (event.key === "ArrowRight") {
+          event.preventDefault();
+          closeRating();
+        }
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "PageDown") {
+        event.preventDefault();
+        requestNext();
+      } else if (event.key === "ArrowUp" || event.key === "PageUp") {
+        event.preventDefault();
+        requestPrev();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        openRating();
+      }
+    };
+
+    const onEnd = (event: TransitionEvent) => {
+      if (event.target !== stack || event.propertyName !== "transform") return;
+      const action = pendingRef.current;
+      if (!action) return;
+      pendingRef.current = null;
+      window.clearTimeout(fallback.current);
+      if (action === "next") finishNext();
+      else finishPrev();
+    };
+
+    const onResize = () => {
+      if (!openRef.current) return;
+      paintShift(-(frameRef.current?.clientWidth || window.innerWidth), false);
+    };
+
+    node.addEventListener("pointerdown", onDown);
+    node.addEventListener("pointermove", onMove);
+    node.addEventListener("pointerup", onUp);
+    node.addEventListener("pointercancel", onUp);
+    node.addEventListener("click", onClick, true);
+    node.addEventListener("wheel", onWheel, { passive: false });
+    stack.addEventListener("transitionend", onEnd);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onResize);
+    return () => {
+      node.removeEventListener("pointerdown", onDown);
+      node.removeEventListener("pointermove", onMove);
+      node.removeEventListener("pointerup", onUp);
+      node.removeEventListener("pointercancel", onUp);
+      node.removeEventListener("click", onClick, true);
+      node.removeEventListener("wheel", onWheel);
+      stack.removeEventListener("transitionend", onEnd);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(fallback.current);
+    };
+  }, []);
+
+  const previous = [...back.current].reverse().find((visit) => !isRejected(visit.piece))?.piece ?? null;
+  const upcoming = [...forward.current].reverse().find((visit) => !isRejected(visit.piece))?.piece ?? null;
+  const name = piece ? artistLabel(piece.artist) : "";
 
   return (
-    <div className="bg-paper text-ink">
-      <div className="mx-auto flex w-full max-w-sm flex-col lg:h-dvh lg:max-w-none">
-        <SiteHeader bleed />
-        <main className="desk flex flex-col gap-2 px-3 pt-2 pb-16 lg:min-h-0 lg:flex-1 lg:flex-row lg:items-start lg:justify-center lg:gap-8 lg:px-8 lg:pt-6">
-          <div
-            className={clsx(
-              "flex min-w-0 flex-col gap-2 lg:min-h-0 lg:flex-1",
-              piece && "lg:w-auto lg:flex-none",
-            )}
-          >
-            <section className="flex flex-col items-center lg:min-h-0 lg:flex-1 lg:items-stretch">
-              {!piece && (
-                <div className="flex h-[calc(100dvh-12.75rem)] w-full flex-col border border-line bg-card p-1.5 lg:h-auto lg:min-h-0 lg:flex-1">
-                  <div className="stage flex items-center justify-center bg-paper-deep px-4 text-center">
-                    <p className="text-sm text-muted">Getting one…</p>
-                  </div>
-                </div>
-              )}
-              {piece && (
-                <PieceFrame
+    <div
+      ref={frameRef}
+      data-feed-root
+      data-piece={piece ? `${piece.sourceName}:${piece.postId}` : ""}
+      data-rating={open ? "open" : "closed"}
+      data-can-back={canGoBack ? "yes" : "no"}
+      data-trail={trailTick}
+      className="feed-root fixed inset-0 overflow-hidden bg-paper text-ink"
+    >
+      <div ref={trackRef} className="flex h-full w-[200%]">
+        <section className="relative h-full w-1/2 overflow-hidden" inert={open} aria-hidden={open}>
+          <div ref={stackRef} className="absolute inset-0">
+            <div className="absolute inset-x-0 bottom-full h-full bg-paper" aria-hidden="true">
+              {previous && <FillPicture piece={previous} />}
+            </div>
+            <div className="absolute inset-0 bg-paper-deep">
+              {piece ? (
+                <FillPicture
                   key={`${piece.sourceName}:${piece.postId}`}
                   piece={piece}
-                  ask={!questionSettled(piece)}
-                  onBroken={() => void onImageBroken()}
-                  onReady={onImageReady}
+                  live
+                  onBroken={() => {
+                    const failed = piece.postId;
+                    closeRating(false);
+                    setPiece(null);
+                    setDraft(EMPTY_DRAFT);
+                    setNotice(null);
+                    void fetchFresh(failed);
+                  }}
+                />
+              ) : (
+                <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted">
+                  Getting one…
+                </p>
+              )}
+              {piece && (
+                <PictureChecks
+                  piece={piece}
                   onYes={() => sayYes(piece)}
                   onNo={() => void onNotNatsuki()}
                   onFlag={() => void onNotOkay()}
                 />
               )}
-            </section>
-          </div>
-          {piece && (
-            <CritiqueForm
-              key={`${piece.sourceName}:${piece.postId}`}
-              piece={piece}
-              draft={draft}
-              busy={loading}
-              notice={notice}
-              onFile={onFile}
-              onSkip={() => void loadNext()}
-              onPrevious={onPrevious}
-              canGoBack={canGoBack}
-              onDraft={setDraft}
-              className={clsx(
-                "lg:max-h-full lg:w-96 lg:self-start lg:overflow-y-auto",
-                "lg:border lg:border-line lg:bg-card lg:p-4",
+              {piece && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink/75 via-ink/35 to-transparent px-4 pt-16">
+                  <div className="feed-safe-bottom">
+                    <p className="truncate text-base font-medium text-on-stamp">{name}</p>
+                    {notice && <p className="text-sm font-medium text-on-stamp">{notice}</p>}
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <p className="pointer-events-auto flex min-w-0 items-center gap-3 text-sm">
+                        {piece.originLabel &&
+                          (piece.originUrl ? (
+                            <a
+                              href={piece.originUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              className="inline-flex h-11 min-w-0 items-center gap-1 truncate text-on-stamp underline decoration-line underline-offset-4"
+                            >
+                              <span className="truncate">{piece.originLabel}</span>
+                              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span className="truncate text-on-stamp">{piece.originLabel}</span>
+                          ))}
+                        <a
+                          href={piece.boardUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="inline-flex h-11 shrink-0 items-center gap-1 text-on-stamp underline decoration-line underline-offset-4"
+                        >
+                          {piece.sourceName}
+                          <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+                        </a>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={openRating}
+                        className="pointer-events-auto h-11 shrink-0 rounded-full bg-card px-4 text-sm font-medium text-ink"
+                      >
+                        Rate
+                      </button>
+                    </div>
+                  </div>
+                </div>
               )}
-            />
-          )}
-        </main>
+            </div>
+            <div className="absolute inset-x-0 top-full h-full bg-paper" aria-hidden="true">
+              {upcoming && <FillPicture piece={upcoming} />}
+            </div>
+          </div>
+          <SiteHeader overlay />
+        </section>
+        <section className="h-full w-1/2" inert={!open} aria-hidden={!open}>
+          <RatingScreen
+            piece={piece}
+            draft={draft}
+            notice={notice}
+            active={open}
+            onDraft={setDraft}
+            onFile={onFile}
+            onBack={() => closeRating()}
+          />
+        </section>
       </div>
     </div>
   );

@@ -42,48 +42,43 @@
   }
 }
 
-@layer components {
-  .stage {
-    flex: 1 1 auto;
-    min-height: 6rem;
-  }
+/* The feed is not the document scroller. iOS Safari reloads the page when
+   the document rubber-bands, so the lock takes the document out of scrolling
+   for as long as the desk is on screen. */
+html.feed-lock,
+html.feed-lock body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
-/* Phone: the print uses the column width, and stays short enough that
-   Next one is still on the first screen. Taller notes scroll. */
-@media (max-width: 63.999rem) {
-  .piece-frame {
-    flex: none;
-    width: min(100%, calc((100dvh - 12.75rem) * var(--piece-ratio, 1)));
-    max-width: 100%;
-    margin-inline: auto;
-  }
-
-  .piece-frame .stage {
-    flex: none;
-    width: 100%;
-    min-height: 0;
-    aspect-ratio: var(--piece-ratio, 1);
-  }
+.feed-root {
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
-/* Desktop desk: the print is as large as the blotter allows, at its own
-   aspect, with the notepad beside it. Phone keeps the flex stage. */
-@media (min-width: 64rem) {
-  .desk {
-    container-type: size;
-  }
+.feed-root img {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 
-  .desk-stage {
-    flex: none;
-    width: min(
-      calc(100cqw - 26rem),
-      calc((100cqh - 3.25rem) * var(--piece-ratio, 1))
-    );
-    max-width: 100%;
-    aspect-ratio: var(--piece-ratio, 1);
-    min-height: 0;
-  }
+.feed-scroll {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.feed-safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.feed-safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
 @media (prefers-reduced-motion: reduce) {
