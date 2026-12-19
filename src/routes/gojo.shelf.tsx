@@ -3,7 +3,7 @@ import { ShelfPage } from "@/components/shelf-page";
 
 export const Route = createFileRoute("/gojo/shelf")({
   head: () => ({
-    meta: [{ title: "Shelf · Gojo notes" }],
+    meta: [{ title: "Shelf · Fanart notes" }],
   }),
   component: GojoShelf,
 });

@@ -1,7 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { HeadsUp, showNoteAgain } from "@/components/heads-up";
-import { characterName } from "@/lib/character";
 import { characterFromPath, feedPath, shelfPath } from "@/lib/character-path";
 import { useReviews } from "@/lib/reviews";
 
@@ -22,8 +21,6 @@ export function SiteHeader({
   const character = characterFromPath(path);
   const plain = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
   const onShelf = plain.endsWith("/shelf");
-  const title = character === "gojo" ? characterName(character) : "Fanart";
-
   return (
     <header
       className={clsx(
@@ -47,7 +44,7 @@ export function SiteHeader({
               overlay && "text-on-stamp",
             )}
           >
-            {title} <span className="text-stamp">notes</span>
+            Fanart <span className="text-stamp">notes</span>
           </p>
         </Link>
         {character && (

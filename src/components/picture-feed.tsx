@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PictureChecks } from "@/components/picture-checks";
 import { RatingScreen } from "@/components/rating-screen";
 import { SiteHeader } from "@/components/site-header";
-import { fanartLabel, type CharacterId } from "@/lib/character";
+import { characterName, fanartLabel, type CharacterId } from "@/lib/character";
 import { writeChosen } from "@/lib/chosen-character";
 import {
   axisLock,
@@ -108,16 +108,7 @@ function FillPicture({
   const name = artistLabel(piece.artist);
   const src = imageSrc(piece.imageUrl);
   return (
-    <div className="absolute inset-0 overflow-hidden">
-      <img
-        src={src}
-        alt=""
-        aria-hidden="true"
-        referrerPolicy="no-referrer"
-        decoding="async"
-        draggable={false}
-        className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl"
-      />
+    <div className="absolute inset-0 overflow-hidden bg-paper">
       {!painted && <GettingLine />}
       <img
         src={src}
@@ -728,7 +719,7 @@ function Desk({ character }: { character: CharacterId }) {
                 />
               )}
             </div>
-            <div className="absolute inset-0 bg-paper-deep">
+            <div className="absolute inset-0 bg-paper">
               {piece ? (
                 <FillPicture
                   key={`${piece.sourceName}:${piece.postId}`}
@@ -760,6 +751,7 @@ function Desk({ character }: { character: CharacterId }) {
               {piece && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink/75 via-ink/35 to-transparent px-4 pt-16">
                   <div className="feed-safe-bottom">
+                    <p className="text-sm text-on-stamp">{characterName(character)}</p>
                     <p className="truncate text-base font-medium text-on-stamp">{name}</p>
                     {notice && <p className="text-sm font-medium text-on-stamp">{notice}</p>}
                     <div className="mt-1 flex items-center justify-between gap-3">
@@ -800,7 +792,7 @@ function Desk({ character }: { character: CharacterId }) {
                 </div>
               )}
             </div>
-            <div className="absolute inset-x-0 top-full h-full bg-paper-deep" aria-hidden="true">
+            <div className="absolute inset-x-0 top-full h-full bg-paper" aria-hidden="true">
               {incoming ? (
                 <FillPicture
                   key={`${incoming.sourceName}:${incoming.postId}`}
