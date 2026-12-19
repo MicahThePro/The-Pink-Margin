@@ -57,6 +57,7 @@ html.feed-lock body {
 }
 
 .feed-root {
+  overflow: clip;
   touch-action: none;
   overscroll-behavior: none;
 }

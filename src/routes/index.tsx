@@ -421,6 +421,12 @@ function Desk() {
     const stack = stackRef.current;
     if (!node || !stack) return;
 
+    const pin = () => {
+      if (node.scrollLeft !== 0) node.scrollLeft = 0;
+      if (node.scrollTop !== 0) node.scrollTop = 0;
+    };
+    node.addEventListener("scroll", pin);
+
     let pointer: {
       id: number;
       x: number;
@@ -433,6 +439,7 @@ function Desk() {
     let swallow = false;
 
     const onDown = (event: PointerEvent) => {
+      swallow = false;
       if (event.button !== 0 || pointer) return;
       pointer = {
         id: event.pointerId,
@@ -582,6 +589,7 @@ function Desk() {
       node.removeEventListener("pointercancel", onUp);
       node.removeEventListener("click", onClick, true);
       node.removeEventListener("wheel", onWheel);
+      node.removeEventListener("scroll", pin);
       stack.removeEventListener("transitionend", onEnd);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", onResize);
@@ -601,7 +609,7 @@ function Desk() {
       data-rating={open ? "open" : "closed"}
       data-can-back={canGoBack ? "yes" : "no"}
       data-trail={trailTick}
-      className="feed-root fixed inset-0 overflow-hidden bg-paper text-ink"
+      className="feed-root fixed inset-0 overflow-clip bg-paper text-ink"
     >
       <div ref={trackRef} className="flex h-full w-[200%]">
         <section className="relative h-full w-1/2 overflow-hidden" inert={open} aria-hidden={open}>

@@ -33,7 +33,7 @@ export function RatingScreen({
   const pieceKey = piece ? `${piece.sourceName}:${piece.postId}` : "";
 
   useEffect(() => {
-    if (active) backRef.current?.focus();
+    if (active) backRef.current?.focus({ preventScroll: true });
   }, [active]);
 
   useEffect(() => {
