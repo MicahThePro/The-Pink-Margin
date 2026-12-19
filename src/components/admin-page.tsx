@@ -89,6 +89,17 @@ function ofCharacter(value: { character?: CharacterId }, character: CharacterId)
   return parseCharacter(value.character) === character;
 }
 
+function uniqueNotes(reviews: StoredReview[], character: CharacterId): StoredReview[] {
+  const seen = new Set<string>();
+  const next: StoredReview[] = [];
+  for (const review of reviews) {
+    if (!ofCharacter(review, character) || seen.has(review.id)) continue;
+    seen.add(review.id);
+    next.push(review);
+  }
+  return next;
+}
+
 async function askForNotes(
   password: string,
 ): Promise<{ reviews: StoredReview[]; hidden: HiddenPiece[]; flagged: HiddenPiece[] } | { error: string }> {
@@ -201,7 +212,7 @@ export function AdminPage({ character }: { character: CharacterId }) {
         return;
       }
       const shelf = shelfReviewsFor(character);
-      setReviews(mergeNotes(result.reviews, shelf));
+      setReviews(uniqueNotes(mergeNotes(result.reviews, shelf), character));
       setHidden(result.hidden);
       setFlagged(result.flagged);
     }
@@ -277,7 +288,7 @@ export function AdminPage({ character }: { character: CharacterId }) {
     const storedIds = new Set(result.reviews.map((review) => review.id));
     setSession(password);
     setPassword("");
-    setReviews(mergeNotes(result.reviews, shelf));
+    setReviews(uniqueNotes(mergeNotes(result.reviews, shelf), character));
     setHidden(result.hidden);
     setFlagged(result.flagged);
     setBusy(false);

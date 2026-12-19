@@ -1,4 +1,5 @@
 import { parseCharacter } from "@/lib/character";
+import { activeCharacter } from "@/lib/chosen-character";
 import { allShelfReviews, shelfReviews, type Review } from "@/lib/reviews";
 
 const SHARED_KEY = "pink-margin.shared.v1";
@@ -68,7 +69,7 @@ export async function publishReview(review: Review) {
         like: review.like,
         dislike: review.dislike,
         savedAt: review.savedAt,
-        character: parseCharacter(review.character),
+        character: parseCharacter(review.character ?? activeCharacter()),
       }),
     });
     if (response.ok) rememberSent(review.id);

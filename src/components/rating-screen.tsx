@@ -70,6 +70,7 @@ export function RatingScreen({
       like: liked,
       dislike: disliked,
       savedAt: Date.now(),
+      character,
     });
   }
 

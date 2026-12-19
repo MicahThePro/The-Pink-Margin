@@ -475,9 +475,13 @@ function Desk({ character }: { character: CharacterId }) {
   }
 
   function onFile(review: Review) {
-    addReview(review);
+    if (isOnShelf(review)) {
+      setNotice("On the shelf.");
+      return;
+    }
+    addReview({ ...review, character });
     setNotice("On the shelf.");
-    void publishReview(review);
+    void publishReview({ ...review, character });
   }
 
   useLayoutEffect(() => {
