@@ -1,14 +1,15 @@
 import { parseCharacter, type CharacterId } from "../src/lib/character";
 import { drawFreshPiece } from "../src/server/fanart.server";
 import { proxyImage } from "../src/server/image-proxy";
-import { heldPieceIds, holdPicture, listPrefixed, releasePicture } from "./held";
+import { addCatalogId, catalogIds, removeCatalogId } from "./catalog";
+import { heldPieceIds, holdPicture, releasePicture } from "./held";
 
 const PAGES_ORIGIN = "https://micahthepro.github.io";
 const SOURCES = new Set(["Danbooru", "Safebooru"]);
 
 interface RejectedKv {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
   delete(key: string): Promise<void>;
   list(options?: { prefix?: string; cursor?: string }): Promise<{
     keys: { name: string }[];
@@ -72,8 +73,12 @@ function characterFrom(value: unknown): CharacterId {
   return parseCharacter(value);
 }
 
+function markCatalog(kind: "no" | "bad" | "back" | "okay", character: CharacterId): string {
+  return `catalog:${kind}:${character}`;
+}
+
 async function rejectedIds(kv: RejectedKv, character: CharacterId): Promise<Set<string>> {
-  return new Set(await listPrefixed(kv, markPrefix("no", character)));
+  return new Set(await catalogIds(kv, markCatalog("no", character), markPrefix("no", character)));
 }
 
 async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
@@ -104,6 +109,8 @@ async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
       artist: text(record.artist, 200),
     }),
   );
+  await removeCatalogId(kv, markCatalog("back", character), id);
+  await addCatalogId(kv, markCatalog("no", character), id);
   return new Response(null, { status: 204 });
 }
 
@@ -135,6 +142,8 @@ async function rememberBad(request: Request, kv: RejectedKv): Promise<Response> 
       artist: text(record.artist, 200),
     }),
   );
+  await removeCatalogId(kv, markCatalog("okay", character), id);
+  await addCatalogId(kv, markCatalog("bad", character), id);
   return new Response(null, { status: 204 });
 }
 
@@ -239,18 +248,14 @@ async function rememberReview(request: Request, kv: RejectedKv): Promise<Respons
   if (!review) return Response.json({ error: "empty" }, { status: 400 });
   if (await kv.get(`gone:${review.id}`)) return new Response(null, { status: 204 });
   await kv.put(`review:${review.id}`, JSON.stringify(review));
+  await addCatalogId(kv, "catalog:reviews", review.id);
   await holdPicture(kv, review.sourceName, review.postId, review.id, review.character);
   return new Response(null, { status: 204 });
 }
 
 async function storedReviews(kv: RejectedKv): Promise<StoredReview[]> {
-  const names: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await kv.list({ prefix: "review:", cursor });
-    for (const key of page.keys) names.push(key.name);
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
+  const ids = await catalogIds(kv, "catalog:reviews", "review:");
+  const names = ids.map((id) => `review:${id}`);
   const reviews: StoredReview[] = [];
   for (let index = 0; index < names.length; index += 20) {
     const values = await Promise.all(names.slice(index, index + 20).map((name) => kv.get(name)));
@@ -287,7 +292,7 @@ function pieceFromId(id: string): { sourceName: string; postId: number } | null 
 
 async function hiddenPieces(kv: RejectedKv, kind: "no" | "bad", character: CharacterId): Promise<HiddenPiece[]> {
   const prefix = markPrefix(kind, character);
-  const ids = await listPrefixed(kv, prefix);
+  const ids = await catalogIds(kv, markCatalog(kind, character), prefix);
   const rows: HiddenPiece[] = [];
   for (const id of ids) {
     const piece = pieceFromId(id);
@@ -357,6 +362,8 @@ async function removeStored(request: Request, env: Env): Promise<Response> {
     return Response.json({ error: "empty" }, { status: 400 });
   }
   await env.REVIEWS.put(`gone:${id}`, "1");
+  await addCatalogId(env.REVIEWS, "catalog:gone", id);
+  await removeCatalogId(env.REVIEWS, "catalog:reviews", id);
   const raw = await env.REVIEWS.get(`review:${id}`);
   if (raw) {
     try {
@@ -400,7 +407,11 @@ async function hideStored(request: Request, env: Env): Promise<Response> {
     markKey("no", review.character, pieceId),
     JSON.stringify({ imageUrl: review.imageUrl, artist: review.artist }),
   );
+  await removeCatalogId(env.REJECTED, markCatalog("back", review.character), pieceId);
+  await addCatalogId(env.REJECTED, markCatalog("no", review.character), pieceId);
   await env.REVIEWS.put(`gone:${id}`, "1");
+  await addCatalogId(env.REVIEWS, "catalog:gone", id);
+  await removeCatalogId(env.REVIEWS, "catalog:reviews", id);
   await releasePicture(env.REVIEWS, review.sourceName, review.postId, review.id, review.character);
   await env.REVIEWS.delete(`review:${id}`);
   return new Response(null, { status: 204 });
@@ -414,6 +425,8 @@ async function restoreFlag(request: Request, env: Env): Promise<Response> {
   const character = characterFrom(gate.body.character);
   await env.REJECTED.delete(markKey("bad", character, id));
   await env.REJECTED.put(markKey("okay", character, id), "1");
+  await removeCatalogId(env.REJECTED, markCatalog("bad", character), id);
+  await addCatalogId(env.REJECTED, markCatalog("okay", character), id);
   return new Response(null, { status: 204 });
 }
 
@@ -425,6 +438,8 @@ async function restorePiece(request: Request, env: Env): Promise<Response> {
   const character = characterFrom(gate.body.character);
   await env.REJECTED.delete(markKey("no", character, id));
   await env.REJECTED.put(markKey("back", character, id), "1");
+  await removeCatalogId(env.REJECTED, markCatalog("no", character), id);
+  await addCatalogId(env.REJECTED, markCatalog("back", character), id);
   return new Response(null, { status: 204 });
 }
 
@@ -475,21 +490,21 @@ export default {
       }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
       if (url.pathname === "/api/gone") {
-        return withCors(Response.json({ ids: await listPrefixed(env.REVIEWS, "gone:") }), request);
+        return withCors(Response.json({ ids: await catalogIds(env.REVIEWS, "catalog:gone", "gone:") }), request);
       }
       if (url.pathname === "/api/restored") {
         const character = characterFrom(url.searchParams.get("character"));
-        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, markPrefix("back", character)) }), request);
+        return withCors(Response.json({ ids: await catalogIds(env.REJECTED, markCatalog("back", character), markPrefix("back", character)) }), request);
       }
       if (url.pathname === "/api/okay") {
         const character = characterFrom(url.searchParams.get("character"));
-        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, markPrefix("okay", character)) }), request);
+        return withCors(Response.json({ ids: await catalogIds(env.REJECTED, markCatalog("okay", character), markPrefix("okay", character)) }), request);
       }
       if (url.pathname === "/api/piece") {
         const character = characterFrom(url.searchParams.get("character"));
         const blocked = new Set<string>([
           ...(await rejectedIds(env.REJECTED, character)),
-          ...(await listPrefixed(env.REJECTED, markPrefix("bad", character))),
+          ...(await catalogIds(env.REJECTED, markCatalog("bad", character), markPrefix("bad", character))),
           ...(await heldPieceIds(env.REVIEWS, character)),
         ]);
         const piece = await drawFreshPiece((item) => blocked.has(pieceKey(item.sourceName, item.postId)), character);

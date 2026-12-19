@@ -1,25 +1,17 @@
 import type { CharacterId } from "../src/lib/character.ts";
+import { addCatalogId, catalogIds, listPrefixed, removeCatalogId } from "./catalog.ts";
+
+export { listPrefixed };
 
 export interface Kv {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
   delete(key: string): Promise<void>;
   list(options?: { prefix?: string; cursor?: string }): Promise<{
     keys: { name: string }[];
     list_complete: boolean;
     cursor?: string;
   }>;
-}
-
-export async function listPrefixed(kv: Kv, prefix: string): Promise<string[]> {
-  const ids: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await kv.list({ prefix, cursor });
-    for (const key of page.keys) ids.push(key.name.slice(prefix.length));
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
-  return ids;
 }
 
 async function readIds(kv: Kv, key: string): Promise<string[]> {
@@ -42,6 +34,10 @@ function savedKey(character: CharacterId, sourceName: string, postId: number): s
   return `${savedPrefix(character)}${sourceName}:${postId}`;
 }
 
+export function savedCatalogKey(character: CharacterId): string {
+  return character === "gojo" ? "catalog:saved:gojo" : "catalog:saved:natsuki";
+}
+
 export async function holdPicture(
   kv: Kv,
   sourceName: string,
@@ -53,6 +49,7 @@ export async function holdPicture(
   const ids = await readIds(kv, key);
   if (!ids.includes(reviewId)) ids.push(reviewId);
   await kv.put(key, JSON.stringify(ids));
+  await addCatalogId(kv, savedCatalogKey(character), `${sourceName}:${postId}`);
 }
 
 export async function releasePicture(
@@ -64,12 +61,14 @@ export async function releasePicture(
 ) {
   const key = savedKey(character, sourceName, postId);
   const ids = (await readIds(kv, key)).filter((id) => id !== reviewId);
-  if (ids.length === 0) await kv.delete(key);
-  else await kv.put(key, JSON.stringify(ids));
+  if (ids.length === 0) {
+    await kv.delete(key);
+    await removeCatalogId(kv, savedCatalogKey(character), `${sourceName}:${postId}`);
+  } else await kv.put(key, JSON.stringify(ids));
 }
 
 export async function heldPieceIds(kv: Kv, character: CharacterId = "natsuki"): Promise<Set<string>> {
-  return new Set(await listPrefixed(kv, savedPrefix(character)));
+  return new Set(await catalogIds(kv, savedCatalogKey(character), savedPrefix(character)));
 }
 
 export function pieceIsHeld(ids: ReadonlySet<string>, sourceName: string, postId: number): boolean {

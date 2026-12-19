@@ -203,7 +203,7 @@ export function AdminPage({ character }: { character: CharacterId }) {
       refreshing.current = false;
       if (stopped || sessionRef.current !== password) return;
       if ("error" in result) {
-        if (result.error === "Couldn't reach the notes.") return;
+        if (result.error !== "That isn't the password.") return;
         setSession(null);
         setReviews(null);
         setHidden([]);
