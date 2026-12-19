@@ -1,3 +1,4 @@
+import { parseCharacter, type CharacterId } from "../src/lib/character";
 import { drawFreshPiece } from "../src/server/fanart.server";
 import { proxyImage } from "../src/server/image-proxy";
 import { heldPieceIds, holdPicture, listPrefixed, releasePicture } from "./held";
@@ -59,15 +60,20 @@ function readId(sourceName: unknown, postId: unknown): string | null {
   return pieceKey(sourceName, postId);
 }
 
-async function rejectedIds(kv: RejectedKv): Promise<Set<string>> {
-  const ids = new Set<string>();
-  let cursor: string | undefined;
-  do {
-    const page = await kv.list({ prefix: "no:", cursor });
-    for (const key of page.keys) ids.add(key.name.slice(3));
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
-  return ids;
+function markPrefix(kind: "no" | "bad" | "back" | "okay", character: CharacterId): string {
+  return character === "gojo" ? `gojo:${kind}:` : `${kind}:`;
+}
+
+function markKey(kind: "no" | "bad" | "back" | "okay", character: CharacterId, id: string): string {
+  return `${markPrefix(kind, character)}${id}`;
+}
+
+function characterFrom(value: unknown): CharacterId {
+  return parseCharacter(value);
+}
+
+async function rejectedIds(kv: RejectedKv, character: CharacterId): Promise<Set<string>> {
+  return new Set(await listPrefixed(kv, markPrefix("no", character)));
 }
 
 async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
@@ -80,12 +86,19 @@ async function rememberNo(request: Request, kv: RejectedKv): Promise<Response> {
     return Response.json({ error: "empty" }, { status: 400 });
   }
   if (!body || typeof body !== "object") return Response.json({ error: "empty" }, { status: 400 });
-  const record = body as { sourceName?: unknown; postId?: unknown; imageUrl?: unknown; artist?: unknown };
+  const record = body as {
+    sourceName?: unknown;
+    postId?: unknown;
+    imageUrl?: unknown;
+    artist?: unknown;
+    character?: unknown;
+  };
   const id = readId(record.sourceName, record.postId);
   if (!id) return Response.json({ error: "empty" }, { status: 400 });
-  await kv.delete(`back:${id}`);
+  const character = characterFrom(record.character);
+  await kv.delete(markKey("back", character, id));
   await kv.put(
-    `no:${id}`,
+    markKey("no", character, id),
     JSON.stringify({
       imageUrl: pictureUrl(record.imageUrl),
       artist: text(record.artist, 200),
@@ -104,12 +117,19 @@ async function rememberBad(request: Request, kv: RejectedKv): Promise<Response> 
     return Response.json({ error: "empty" }, { status: 400 });
   }
   if (!body || typeof body !== "object") return Response.json({ error: "empty" }, { status: 400 });
-  const record = body as { sourceName?: unknown; postId?: unknown; imageUrl?: unknown; artist?: unknown };
+  const record = body as {
+    sourceName?: unknown;
+    postId?: unknown;
+    imageUrl?: unknown;
+    artist?: unknown;
+    character?: unknown;
+  };
   const id = readId(record.sourceName, record.postId);
   if (!id) return Response.json({ error: "empty" }, { status: 400 });
-  await kv.delete(`okay:${id}`);
+  const character = characterFrom(record.character);
+  await kv.delete(markKey("okay", character, id));
   await kv.put(
-    `bad:${id}`,
+    markKey("bad", character, id),
     JSON.stringify({
       imageUrl: pictureUrl(record.imageUrl),
       artist: text(record.artist, 200),
@@ -129,6 +149,7 @@ type StoredReview = {
   like: string;
   dislike: string;
   savedAt: number;
+  character: CharacterId;
 };
 
 function text(value: unknown, max: number): string | null {
@@ -188,6 +209,7 @@ function storedReview(body: unknown): StoredReview | null {
     like,
     dislike,
     savedAt: record.savedAt,
+    character: characterFrom(record.character),
   };
 }
 
@@ -217,7 +239,7 @@ async function rememberReview(request: Request, kv: RejectedKv): Promise<Respons
   if (!review) return Response.json({ error: "empty" }, { status: 400 });
   if (await kv.get(`gone:${review.id}`)) return new Response(null, { status: 204 });
   await kv.put(`review:${review.id}`, JSON.stringify(review));
-  await holdPicture(kv, review.sourceName, review.postId, review.id);
+  await holdPicture(kv, review.sourceName, review.postId, review.id, review.character);
   return new Response(null, { status: 204 });
 }
 
@@ -251,6 +273,7 @@ type HiddenPiece = {
   postId: number;
   imageUrl: string | null;
   artist: string | null;
+  character: CharacterId;
 };
 
 function pieceFromId(id: string): { sourceName: string; postId: number } | null {
@@ -262,7 +285,8 @@ function pieceFromId(id: string): { sourceName: string; postId: number } | null 
   return { sourceName, postId };
 }
 
-async function hiddenPieces(kv: RejectedKv, prefix = "no:"): Promise<HiddenPiece[]> {
+async function hiddenPieces(kv: RejectedKv, kind: "no" | "bad", character: CharacterId): Promise<HiddenPiece[]> {
+  const prefix = markPrefix(kind, character);
   const ids = await listPrefixed(kv, prefix);
   const rows: HiddenPiece[] = [];
   for (const id of ids) {
@@ -281,7 +305,7 @@ async function hiddenPieces(kv: RejectedKv, prefix = "no:"): Promise<HiddenPiece
         imageUrl = null;
       }
     }
-    rows.push({ ...piece, imageUrl, artist });
+    rows.push({ ...piece, imageUrl, artist, character });
   }
   rows.sort((a, b) => a.sourceName.localeCompare(b.sourceName) || a.postId - b.postId);
   return rows;
@@ -310,10 +334,18 @@ async function authed(
 async function openNotes(request: Request, env: Env): Promise<Response> {
   const gate = await authed(request, env, 200);
   if (gate instanceof Response) return gate;
+  const hidden = [
+    ...(await hiddenPieces(env.REJECTED, "no", "natsuki")),
+    ...(await hiddenPieces(env.REJECTED, "no", "gojo")),
+  ];
+  const flagged = [
+    ...(await hiddenPieces(env.REJECTED, "bad", "natsuki")),
+    ...(await hiddenPieces(env.REJECTED, "bad", "gojo")),
+  ];
   return Response.json({
     reviews: await storedReviews(env.REVIEWS),
-    hidden: await hiddenPieces(env.REJECTED),
-    flagged: await hiddenPieces(env.REJECTED, "bad:"),
+    hidden,
+    flagged,
   });
 }
 
@@ -328,9 +360,15 @@ async function removeStored(request: Request, env: Env): Promise<Response> {
   const raw = await env.REVIEWS.get(`review:${id}`);
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as { sourceName?: unknown; postId?: unknown };
+      const parsed = JSON.parse(raw) as { sourceName?: unknown; postId?: unknown; character?: unknown };
       if (readId(parsed.sourceName, parsed.postId)) {
-        await releasePicture(env.REVIEWS, parsed.sourceName as string, parsed.postId as number, id);
+        await releasePicture(
+          env.REVIEWS,
+          parsed.sourceName as string,
+          parsed.postId as number,
+          id,
+          characterFrom(parsed.character),
+        );
       }
     } catch {
       // The note row is still removed below.
@@ -357,13 +395,13 @@ async function hideStored(request: Request, env: Env): Promise<Response> {
   }
   if (!review) return Response.json({ error: "empty" }, { status: 400 });
   const pieceId = pieceKey(review.sourceName, review.postId);
-  await env.REJECTED.delete(`back:${pieceId}`);
+  await env.REJECTED.delete(markKey("back", review.character, pieceId));
   await env.REJECTED.put(
-    `no:${pieceId}`,
+    markKey("no", review.character, pieceId),
     JSON.stringify({ imageUrl: review.imageUrl, artist: review.artist }),
   );
   await env.REVIEWS.put(`gone:${id}`, "1");
-  await releasePicture(env.REVIEWS, review.sourceName, review.postId, review.id);
+  await releasePicture(env.REVIEWS, review.sourceName, review.postId, review.id, review.character);
   await env.REVIEWS.delete(`review:${id}`);
   return new Response(null, { status: 204 });
 }
@@ -373,8 +411,9 @@ async function restoreFlag(request: Request, env: Env): Promise<Response> {
   if (gate instanceof Response) return gate;
   const id = readId(gate.body.sourceName, gate.body.postId);
   if (!id) return Response.json({ error: "empty" }, { status: 400 });
-  await env.REJECTED.delete(`bad:${id}`);
-  await env.REJECTED.put(`okay:${id}`, "1");
+  const character = characterFrom(gate.body.character);
+  await env.REJECTED.delete(markKey("bad", character, id));
+  await env.REJECTED.put(markKey("okay", character, id), "1");
   return new Response(null, { status: 204 });
 }
 
@@ -383,8 +422,9 @@ async function restorePiece(request: Request, env: Env): Promise<Response> {
   if (gate instanceof Response) return gate;
   const id = readId(gate.body.sourceName, gate.body.postId);
   if (!id) return Response.json({ error: "empty" }, { status: 400 });
-  await env.REJECTED.delete(`no:${id}`);
-  await env.REJECTED.put(`back:${id}`, "1");
+  const character = characterFrom(gate.body.character);
+  await env.REJECTED.delete(markKey("no", character, id));
+  await env.REJECTED.put(markKey("back", character, id), "1");
   return new Response(null, { status: 204 });
 }
 
@@ -392,7 +432,11 @@ async function hidden(url: URL, kv: RejectedKv): Promise<Response> {
   const postId = Number(url.searchParams.get("postId"));
   const id = readId(url.searchParams.get("sourceName"), postId);
   if (!id) return Response.json({ hidden: false });
-  const [no, bad] = await Promise.all([kv.get(`no:${id}`), kv.get(`bad:${id}`)]);
+  const character = characterFrom(url.searchParams.get("character"));
+  const [no, bad] = await Promise.all([
+    kv.get(markKey("no", character, id)),
+    kv.get(markKey("bad", character, id)),
+  ]);
   return Response.json({ hidden: no !== null || bad !== null });
 }
 
@@ -434,18 +478,21 @@ export default {
         return withCors(Response.json({ ids: await listPrefixed(env.REVIEWS, "gone:") }), request);
       }
       if (url.pathname === "/api/restored") {
-        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, "back:") }), request);
+        const character = characterFrom(url.searchParams.get("character"));
+        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, markPrefix("back", character)) }), request);
       }
       if (url.pathname === "/api/okay") {
-        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, "okay:") }), request);
+        const character = characterFrom(url.searchParams.get("character"));
+        return withCors(Response.json({ ids: await listPrefixed(env.REJECTED, markPrefix("okay", character)) }), request);
       }
       if (url.pathname === "/api/piece") {
+        const character = characterFrom(url.searchParams.get("character"));
         const blocked = new Set<string>([
-          ...(await rejectedIds(env.REJECTED)),
-          ...(await listPrefixed(env.REJECTED, "bad:")),
-          ...(await heldPieceIds(env.REVIEWS)),
+          ...(await rejectedIds(env.REJECTED, character)),
+          ...(await listPrefixed(env.REJECTED, markPrefix("bad", character))),
+          ...(await heldPieceIds(env.REVIEWS, character)),
         ]);
-        const piece = await drawFreshPiece((item) => blocked.has(pieceKey(item.sourceName, item.postId)));
+        const piece = await drawFreshPiece((item) => blocked.has(pieceKey(item.sourceName, item.postId)), character);
         return withCors(Response.json(piece), request);
       }
       if (url.pathname === "/api/image") {

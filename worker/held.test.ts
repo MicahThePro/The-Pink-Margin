@@ -50,3 +50,12 @@ test("one remaining note still keeps the picture back", async () => {
   const held = await heldPieceIds(kv);
   assert.equal(pieceIsHeld(held, saved.sourceName, saved.postId), true);
 });
+
+test("a saved Gojo picture does not hide the same Natsuki post", async () => {
+  const kv = memoryKv();
+  await holdPicture(kv, saved.sourceName, saved.postId, "abcdefgh", "gojo");
+  const natsuki = await heldPieceIds(kv, "natsuki");
+  const gojo = await heldPieceIds(kv, "gojo");
+  assert.equal(pieceIsHeld(natsuki, saved.sourceName, saved.postId), false);
+  assert.equal(pieceIsHeld(gojo, saved.sourceName, saved.postId), true);
+});

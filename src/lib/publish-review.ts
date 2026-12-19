@@ -1,4 +1,5 @@
-import { shelfReviews, type Review } from "@/lib/reviews";
+import { parseCharacter } from "@/lib/character";
+import { allShelfReviews, shelfReviews, type Review } from "@/lib/reviews";
 
 const SHARED_KEY = "pink-margin.shared.v1";
 
@@ -67,6 +68,7 @@ export async function publishReview(review: Review) {
         like: review.like,
         dislike: review.dislike,
         savedAt: review.savedAt,
+        character: parseCharacter(review.character),
       }),
     });
     if (response.ok) rememberSent(review.id);
@@ -83,5 +85,7 @@ export async function publishReviews(reviews: Review[]) {
 }
 
 export async function shareOlderNotes() {
-  await publishReviews(shelfReviews());
+  await publishReviews(allShelfReviews());
 }
+
+export { shelfReviews };

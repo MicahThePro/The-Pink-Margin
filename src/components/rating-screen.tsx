@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ScorePicker } from "@/components/score-picker";
+import { fanartLabel, type CharacterId } from "@/lib/character";
 import { imageSrc } from "@/lib/image-src";
 import { artistLabel, type Piece } from "@/lib/piece";
 import type { Draft } from "@/lib/place";
@@ -12,6 +13,7 @@ const fieldClass =
 
 export function RatingScreen({
   piece,
+  character,
   draft,
   notice,
   active,
@@ -20,6 +22,7 @@ export function RatingScreen({
   onBack,
 }: {
   piece: Piece | null;
+  character: CharacterId;
   draft: Draft;
   notice: string | null;
   active: boolean;
@@ -94,7 +97,7 @@ export function RatingScreen({
         {piece && (
           <img
             src={imageSrc(piece.imageUrl)}
-            alt={name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`}
+            alt={name === "No name" ? fanartLabel(character) : `${fanartLabel(character)} by ${name}`}
             referrerPolicy="no-referrer"
             decoding="async"
             draggable={false}

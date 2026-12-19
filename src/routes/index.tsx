@@ -2,9 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CharacterChoice } from "@/components/character-choice";
 import { PictureChecks } from "@/components/picture-checks";
 import { RatingScreen } from "@/components/rating-screen";
-import { SiteHeader } from "@/components/site-header";
+import { SiteHeader, SWITCH_KEY } from "@/components/site-header";
+import { fanartLabel, type CharacterId } from "@/lib/character";
+import { useChosen, writeChosen } from "@/lib/chosen-character";
 import {
   axisLock,
   horizontalCommit,
@@ -33,23 +36,54 @@ import { addReview, isOnShelf, shelfPieces, type Review } from "@/lib/reviews";
 import { skipFreshPiece } from "@/lib/skip-fresh";
 
 export const Route = createFileRoute("/")({
-  component: Desk,
+  component: Home,
 });
+
+function Home() {
+  const chosen = useChosen();
+  const [ready, setReady] = useState(false);
+  const [picking, setPicking] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(SWITCH_KEY) === "1") {
+        window.sessionStorage.removeItem(SWITCH_KEY);
+        setPicking(true);
+      }
+    } catch {
+      // Stay on the current feed if this visit cannot remember the switch.
+    }
+    setReady(true);
+  }, []);
+
+  if (!ready) return <div className="min-h-dvh bg-paper" />;
+  if (!chosen || picking) {
+    return (
+      <CharacterChoice
+        onPick={(character) => {
+          writeChosen(character);
+          setPicking(false);
+        }}
+      />
+    );
+  }
+  return <Desk key={chosen} character={chosen} onSwitch={() => setPicking(true)} />;
+}
 
 const ROUND = 24;
 
 type Visit = { piece: Piece; draft: Draft };
 
-function mark(visit: Visit | null): Marked<Visit> | null {
+function mark(visit: Visit | null, character: CharacterId): Marked<Visit> | null {
   if (!visit) return null;
   return {
     item: { piece: visit.piece, draft: { ...visit.draft } },
-    rejected: isRejected(visit.piece),
+    rejected: isRejected(visit.piece, character),
   };
 }
 
-function marks(visits: Visit[]): Marked<Visit>[] {
-  return visits.map((visit) => mark(visit)!);
+function marks(visits: Visit[], character: CharacterId): Marked<Visit>[] {
+  return visits.map((visit) => mark(visit, character)!);
 }
 
 function GettingLine() {
@@ -62,11 +96,13 @@ function GettingLine() {
 
 function FillPicture({
   piece,
+  character,
   live = false,
   onPainted,
   onBroken,
 }: {
   piece: Piece;
+  character: CharacterId;
   live?: boolean;
   onPainted?: () => void;
   onBroken?: () => void;
@@ -115,7 +151,7 @@ function FillPicture({
       {!painted && <GettingLine />}
       <img
         src={src}
-        alt={name === "No name" ? "Natsuki fanart" : `Natsuki fanart by ${name}`}
+        alt={name === "No name" ? fanartLabel(character) : `${fanartLabel(character)} by ${name}`}
         referrerPolicy="no-referrer"
         decoding="async"
         draggable={false}
@@ -135,7 +171,7 @@ function FillPicture({
   );
 }
 
-function Desk() {
+function Desk({ character, onSwitch }: { character: CharacterId; onSwitch: () => void }) {
   const [piece, setPiece] = useState<Piece | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [notice, setNotice] = useState<string | null>(null);
@@ -199,16 +235,16 @@ function Desk() {
 
   function readTrail(): Trail<Visit> {
     return {
-      back: marks(back.current),
-      forward: marks(forward.current),
-      current: mark(currentVisit()),
+      back: marks(back.current, character),
+      forward: marks(forward.current, character),
+      current: mark(currentVisit(), character),
     };
   }
 
   function writeTrail(trail: Trail<Visit>) {
     back.current = trail.back.map((item) => item.item);
     forward.current = trail.forward.map((item) => item.item);
-    setCanGoBack(back.current.some((visit) => !isRejected(visit.piece)));
+    setCanGoBack(back.current.some((visit) => !isRejected(visit.piece, character)));
     setTrailTick((tick) => tick + 1);
   }
 
@@ -248,9 +284,9 @@ function Desk() {
       for (let tried = 0; tried < ROUND; tried++) {
         if (stopped()) return null;
         try {
-          const candidate = await fetchNextPiece();
+          const candidate = await fetchNextPiece(character);
           if (stopped()) return null;
-          if (isRejected(candidate) || (skip !== null && candidate.postId === skip)) continue;
+          if (isRejected(candidate, character) || (skip !== null && candidate.postId === skip)) continue;
           if (skipFreshPiece(candidate, shelfPieces(), scoredKeys(), released.current)) continue;
           return candidate;
         } catch {
@@ -388,7 +424,7 @@ function Desk() {
 
   function requestNext() {
     if (openRef.current || !pieceRef.current || pendingRef.current || swapLock.current) return;
-    const ahead = [...forward.current].reverse().find((visit) => !isRejected(visit.piece))?.piece ?? null;
+    const ahead = [...forward.current].reverse().find((visit) => !isRejected(visit.piece, character))?.piece ?? null;
     const aheadKey = ahead ? `${ahead.sourceName}:${ahead.postId}` : "";
     if (!ahead || !paintedKeys.current.has(aheadKey)) showWaiting();
     if (!ahead) beginFetch();
@@ -411,7 +447,7 @@ function Desk() {
       paintLift(0, true);
       return;
     }
-    if (!back.current.some((visit) => !isRejected(visit.piece))) {
+    if (!back.current.some((visit) => !isRejected(visit.piece, character))) {
       paintLift(0, true);
       return;
     }
@@ -429,7 +465,7 @@ function Desk() {
     swapLock.current = false;
     if (flight.current !== token || !next) return;
     const accepted = trailAccept(
-      { back: marks(back.current), forward: marks(forward.current), current: null },
+      { back: marks(back.current, character), forward: marks(forward.current, character), current: null },
       { item: { piece: next, draft: { ...EMPTY_DRAFT } }, rejected: false },
     );
     writeTrail(accepted);
@@ -455,16 +491,16 @@ function Desk() {
   async function onNotNatsuki() {
     if (!pieceRef.current || swapLock.current) return;
     const current = pieceRef.current;
-    sayNo(current);
-    await publishRejection(current);
+    sayNo(current, character);
+    await publishRejection(current, character);
     await movePast(current);
   }
 
   async function onNotOkay() {
     if (!pieceRef.current || swapLock.current) return;
     const current = pieceRef.current;
-    sayBad(current);
-    await publishFlag(current);
+    sayBad(current, character);
+    await publishFlag(current, character);
     await movePast(current);
   }
 
@@ -482,16 +518,16 @@ function Desk() {
 
   useEffect(() => {
     if (!piece) return;
-    writePlace({ piece, draft });
-  }, [piece, draft]);
+    writePlace({ piece, draft }, character);
+  }, [piece, draft, character]);
 
   useEffect(() => {
     alive.current = true;
     let cancel = false;
-    const saved = readPlace();
+    const saved = readPlace(character);
     const kept = saved?.draft ?? EMPTY_DRAFT;
     void (async () => {
-      if (saved && !isRejected(saved.piece) && !(await hiddenForEveryone(saved.piece))) {
+      if (saved && !isRejected(saved.piece, character) && !(await hiddenForEveryone(saved.piece, character))) {
         if (cancel) return;
         land(saved);
         return;
@@ -504,7 +540,7 @@ function Desk() {
       cancel = true;
       alive.current = false;
     };
-  }, []);
+  }, [character]);
 
   useEffect(() => {
     const node = frameRef.current;
@@ -563,7 +599,7 @@ function Desk() {
       }
       if (openRef.current) return;
       const height = node.clientHeight || window.innerHeight;
-      const canPull = back.current.some((visit) => !isRejected(visit.piece)) || holdBlank.current;
+      const canPull = back.current.some((visit) => !isRejected(visit.piece, character)) || holdBlank.current;
       paintLift(panLift(pointer.lift, dy, height, canPull), false);
     };
 
@@ -687,8 +723,8 @@ function Desk() {
     };
   }, []);
 
-  const previous = [...back.current].reverse().find((visit) => !isRejected(visit.piece))?.piece ?? null;
-  const upcoming = [...forward.current].reverse().find((visit) => !isRejected(visit.piece))?.piece ?? null;
+  const previous = [...back.current].reverse().find((visit) => !isRejected(visit.piece, character))?.piece ?? null;
+  const upcoming = [...forward.current].reverse().find((visit) => !isRejected(visit.piece, character))?.piece ?? null;
   const name = piece ? artistLabel(piece.artist) : "";
 
   return (
@@ -709,6 +745,7 @@ function Desk() {
                 <FillPicture
                   key={`${previous.sourceName}:${previous.postId}`}
                   piece={previous}
+                  character={character}
                   onPainted={() => notePainted(previous, false)}
                 />
               )}
@@ -718,6 +755,7 @@ function Desk() {
                 <FillPicture
                   key={`${piece.sourceName}:${piece.postId}`}
                   piece={piece}
+                  character={character}
                   live
                   onPainted={() => notePainted(piece, true)}
                   onBroken={() => {
@@ -735,7 +773,8 @@ function Desk() {
               {piece && (
                 <PictureChecks
                   piece={piece}
-                  onYes={() => sayYes(piece)}
+                  character={character}
+                  onYes={() => sayYes(piece, character)}
                   onNo={() => void onNotNatsuki()}
                   onFlag={() => void onNotOkay()}
                 />
@@ -788,6 +827,7 @@ function Desk() {
                 <FillPicture
                   key={`${incoming.sourceName}:${incoming.postId}`}
                   piece={incoming}
+                  character={character}
                   onPainted={() => notePainted(incoming, false)}
                 />
               ) : waitingNext ? (
@@ -797,17 +837,19 @@ function Desk() {
                   <FillPicture
                     key={`${upcoming.sourceName}:${upcoming.postId}`}
                     piece={upcoming}
+                    character={character}
                     onPainted={() => notePainted(upcoming, false)}
                   />
                 )
               )}
             </div>
           </div>
-          <SiteHeader overlay />
+          <SiteHeader overlay onSwitch={onSwitch} />
         </section>
         <section className="h-full w-1/2" inert={!open} aria-hidden={!open}>
           <RatingScreen
             piece={piece}
+            character={character}
             draft={draft}
             notice={notice}
             active={open}

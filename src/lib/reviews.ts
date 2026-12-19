@@ -1,6 +1,11 @@
 import { useSyncExternalStore } from "react";
+import { parseCharacter, type CharacterId } from "@/lib/character";
+import { activeCharacter, subscribeChosen } from "@/lib/chosen-character";
 
-const KEY = "pink-margin.reviews.v1";
+const KEYS: Record<CharacterId, string> = {
+  natsuki: "pink-margin.reviews.v1",
+  gojo: "pink-margin.gojo.reviews.v1",
+};
 
 export type Review = {
   id: string;
@@ -15,11 +20,13 @@ export type Review = {
   like: string;
   dislike: string;
   savedAt: number;
+  character?: CharacterId;
 };
 
 const EMPTY: Review[] = [];
 const listeners = new Set<() => void>();
 let memory: Review[] | null = null;
+let memoryCharacter: CharacterId | null = null;
 
 function isReview(value: unknown): value is Review {
   if (!value || typeof value !== "object") return false;
@@ -40,19 +47,28 @@ function isReview(value: unknown): value is Review {
   );
 }
 
-function read(): Review[] {
-  if (memory) return memory;
-  memory = EMPTY;
-  if (typeof window === "undefined") return memory;
+function stamp(review: Review, character: CharacterId): Review {
+  return { ...review, character: parseCharacter(review.character ?? character) };
+}
+
+function readKey(character: CharacterId): Review[] {
+  if (typeof window === "undefined") return EMPTY;
   try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return memory;
+    const raw = window.localStorage.getItem(KEYS[character]);
+    if (!raw) return EMPTY;
     const parsed = JSON.parse(raw) as { version?: number; reviews?: unknown };
-    if (parsed.version !== 1 || !Array.isArray(parsed.reviews)) return memory;
-    memory = parsed.reviews.filter(isReview);
+    if (parsed.version !== 1 || !Array.isArray(parsed.reviews)) return EMPTY;
+    return parsed.reviews.filter(isReview).map((review) => stamp(review, character));
   } catch {
-    memory = EMPTY;
+    return EMPTY;
   }
+}
+
+function read(): Review[] {
+  const character = activeCharacter();
+  if (memory && memoryCharacter === character) return memory;
+  memoryCharacter = character;
+  memory = readKey(character);
   return memory;
 }
 
@@ -60,15 +76,28 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
-function write(next: Review[]) {
-  memory = next;
-  window.localStorage.setItem(KEY, JSON.stringify({ version: 1, reviews: next }));
+function writeKey(character: CharacterId, next: Review[]) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(KEYS[character], JSON.stringify({ version: 1, reviews: next }));
+  if (memoryCharacter === character) memory = next;
   emit();
+}
+
+function write(next: Review[]) {
+  writeKey(activeCharacter(), next);
 }
 
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  const stopChosen = subscribeChosen(() => {
+    memory = null;
+    memoryCharacter = null;
+    listener();
+  });
+  return () => {
+    listeners.delete(listener);
+    stopChosen();
+  };
 }
 
 function getServerReviews(): Review[] {
@@ -83,6 +112,14 @@ export function shelfReviews(): Review[] {
   return read().slice();
 }
 
+export function shelfReviewsFor(character: CharacterId): Review[] {
+  return readKey(character);
+}
+
+export function allShelfReviews(): Review[] {
+  return [...shelfReviewsFor("natsuki"), ...shelfReviewsFor("gojo")];
+}
+
 export function shelfPieces(): { sourceName: string; postId: number }[] {
   return read().map((review) => ({ sourceName: review.sourceName, postId: review.postId }));
 }
@@ -92,17 +129,20 @@ export function isOnShelf(piece: { sourceName: string; postId: number }): boolea
 }
 
 export function addReview(review: Review) {
-  write([review, ...read()]);
+  const character = activeCharacter();
+  write([{ ...review, character }, ...read()]);
 }
 
 export function removeReview(id: string) {
-  write(read().filter((review) => review.id !== id));
+  removeReviews([id]);
 }
 
 export function removeReviews(ids: string[]) {
   const drop = new Set(ids.filter((id) => id.length > 0));
   if (drop.size === 0) return;
-  const current = read();
-  const next = current.filter((review) => !drop.has(review.id));
-  if (next.length !== current.length) write(next);
+  for (const character of ["natsuki", "gojo"] as const) {
+    const current = character === memoryCharacter && memory ? memory : readKey(character);
+    const next = current.filter((review) => !drop.has(review.id));
+    if (next.length !== current.length) writeKey(character, next);
+  }
 }

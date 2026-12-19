@@ -1,6 +1,11 @@
+import type { CharacterId } from "@/lib/character";
+import { activeCharacter } from "@/lib/chosen-character";
 import type { Piece } from "@/lib/piece";
 
-const KEY = "pink-margin.place.v1";
+const KEYS: Record<CharacterId, string> = {
+  natsuki: "pink-margin.place.v1",
+  gojo: "pink-margin.gojo.place.v1",
+};
 
 export type Draft = {
   score: number | null;
@@ -44,9 +49,9 @@ function draftFrom(value: unknown): Draft {
   return { score, like, dislike };
 }
 
-export function readPlace(): Place | null {
+export function readPlace(character: CharacterId = activeCharacter()): Place | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEYS[character]);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { version?: number; piece?: unknown; draft?: unknown };
     if (parsed.version !== 1 || !isPiece(parsed.piece)) return null;
@@ -56,10 +61,10 @@ export function readPlace(): Place | null {
   }
 }
 
-export function writePlace(place: Place) {
+export function writePlace(place: Place, character: CharacterId = activeCharacter()) {
   try {
     localStorage.setItem(
-      KEY,
+      KEYS[character],
       JSON.stringify({
         version: 1,
         piece: place.piece,

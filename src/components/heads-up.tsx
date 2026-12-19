@@ -71,7 +71,7 @@ export function HeadsUp() {
       >
         <p id="heads-up-title" className="text-sm leading-5 text-ink">
           These stay off the explicit stuff, but a picture can still be uncomfortable or suggestive.
-          I don't control that. Not every picture is of Natsuki, but most of them should be.
+          I don't control that. Not every picture is of the character you picked, but most of them should be.
         </p>
         <button
           ref={buttonRef}

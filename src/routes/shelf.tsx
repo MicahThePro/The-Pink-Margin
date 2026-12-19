@@ -2,7 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { ExternalLink } from "lucide-react";
 import { useMemo, useState } from "react";
+import { CharacterChoice } from "@/components/character-choice";
 import { SiteHeader } from "@/components/site-header";
+import { useChosen, writeChosen } from "@/lib/chosen-character";
 import { imageSrc } from "@/lib/image-src";
 import { artistLabel } from "@/lib/piece";
 import { removeReview, useReviews, type Review } from "@/lib/reviews";
@@ -10,7 +12,7 @@ import { savedWhen } from "@/lib/saved-at";
 
 export const Route = createFileRoute("/shelf")({
   head: () => ({
-    meta: [{ title: "Shelf · Natsuki notes" }],
+    meta: [{ title: "Shelf · Fanart notes" }],
   }),
   component: ShelfPage,
 });
@@ -35,7 +37,12 @@ function byScore(direction: "high" | "low") {
 
 function ShelfPage() {
   const reviews = useReviews();
+  const chosen = useChosen();
   const [sort, setSort] = useState<Sort>("new");
+
+  if (!chosen) {
+    return <CharacterChoice onPick={(character) => writeChosen(character)} />;
+  }
 
   const ordered = useMemo(() => {
     const next = [...reviews];
@@ -60,7 +67,7 @@ function ShelfPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "natsuki-notes.json";
+    link.download = chosen === "gojo" ? "gojo-notes.json" : "natsuki-notes.json";
     link.click();
     URL.revokeObjectURL(url);
   }

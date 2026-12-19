@@ -1,8 +1,17 @@
+import type { CharacterId } from "@/lib/character";
 import type { Piece } from "@/lib/piece";
 
 const UA = "PinkMargin/1.0 (general-rated fanart critique)";
-const DANBOORU_TAGS = "natsuki_(doki_doki_literature_club) rating:g";
-const CHARACTER = "natsuki_(doki_doki_literature_club)";
+const TAGS: Record<CharacterId, { danbooru: string; character: string }> = {
+  natsuki: {
+    danbooru: "natsuki_(doki_doki_literature_club) rating:g",
+    character: "natsuki_(doki_doki_literature_club)",
+  },
+  gojo: {
+    danbooru: "gojo_satoru rating:g",
+    character: "gojo_satoru",
+  },
+};
 const JSON_HEADERS = { "User-Agent": UA, Accept: "application/json" };
 const STATIC_EXT = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
 
@@ -85,8 +94,9 @@ type SafebooruPost = {
 };
 
 let deck: Piece[] = [];
+let deckCharacter: CharacterId | null = null;
 const seen: number[] = [];
-let countCache: { n: number; at: number } | null = null;
+const countCache = new Map<CharacterId, { n: number; at: number }>();
 
 function isBlocked(tagString: string): boolean {
   for (const tag of tagString.split(/\s+/)) {
@@ -156,21 +166,22 @@ async function getJson<T>(url: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function danbooruCount(): Promise<number> {
+async function danbooruCount(character: CharacterId): Promise<number> {
   const now = Date.now();
-  if (countCache && now - countCache.at < 10 * 60 * 1000) return countCache.n;
-  const url = `https://danbooru.donmai.us/counts/posts.json?tags=${encodeURIComponent(DANBOORU_TAGS)}`;
+  const cached = countCache.get(character);
+  if (cached && now - cached.at < 10 * 60 * 1000) return cached.n;
+  const url = `https://danbooru.donmai.us/counts/posts.json?tags=${encodeURIComponent(TAGS[character].danbooru)}`;
   const body = await getJson<{ counts?: { posts?: number } }>(url);
   const n = body.counts?.posts ?? 0;
   if (n < 1) throw new Error("empty count");
-  countCache = { n, at: now };
+  countCache.set(character, { n, at: now });
   return n;
 }
 
-function fromDanbooru(post: DanbooruPost): Piece | null {
+function fromDanbooru(post: DanbooruPost, character: CharacterId): Piece | null {
   if (post.rating !== "g") return null;
   if (!STATIC_EXT.has(post.file_ext)) return null;
-  if (!post.tag_string.includes(CHARACTER)) return null;
+  if (!post.tag_string.includes(TAGS[character].character)) return null;
   if (isBlocked(post.tag_string)) return null;
   const imageUrl =
     (post.large_file_url?.startsWith("https://cdn.donmai.us/") ? post.large_file_url : null) ||
@@ -192,16 +203,18 @@ function fromDanbooru(post: DanbooruPost): Piece | null {
   };
 }
 
-async function loadDanbooru(): Promise<Piece[]> {
-  const count = await danbooruCount();
+async function loadDanbooru(character: CharacterId): Promise<Piece[]> {
+  const count = await danbooruCount(character);
   const pages = Math.max(1, Math.ceil(count / 100));
   const start = 1 + Math.floor(Math.random() * pages);
   for (let step = 0; step < 3; step++) {
     const page = ((start - 1 + step) % pages) + 1;
-    const url = `https://danbooru.donmai.us/posts.json?tags=${encodeURIComponent(DANBOORU_TAGS)}&limit=100&page=${page}`;
+    const url = `https://danbooru.donmai.us/posts.json?tags=${encodeURIComponent(TAGS[character].danbooru)}&limit=100&page=${page}`;
     const posts = await getJson<DanbooruPost[]>(url);
     if (!Array.isArray(posts)) continue;
-    const pieces = posts.map(fromDanbooru).filter((piece): piece is Piece => piece !== null);
+    const pieces = posts
+      .map((post) => fromDanbooru(post, character))
+      .filter((piece): piece is Piece => piece !== null);
     if (pieces.length > 0) return pieces;
   }
   return [];
@@ -214,11 +227,11 @@ function absoluteSafeUrl(url: string | undefined): string | null {
   return abs;
 }
 
-function fromSafebooru(post: SafebooruPost): Piece | null {
+function fromSafebooru(post: SafebooruPost, character: CharacterId): Piece | null {
   const rating = (post.rating ?? "general").toLowerCase();
   if (rating !== "g" && rating !== "general" && rating !== "safe") return null;
   const tags = post.tags ?? "";
-  if (!tags.includes(CHARACTER)) return null;
+  if (!tags.includes(TAGS[character].character)) return null;
   if (isBlocked(tags)) return null;
   const imageUrl = absoluteSafeUrl(post.sample_url) ?? absoluteSafeUrl(post.file_url);
   if (!imageUrl) return null;
@@ -236,8 +249,8 @@ function fromSafebooru(post: SafebooruPost): Piece | null {
   };
 }
 
-async function loadSafebooru(): Promise<Piece[]> {
-  const tag = encodeURIComponent(CHARACTER);
+async function loadSafebooru(character: CharacterId): Promise<Piece[]> {
+  const tag = encodeURIComponent(TAGS[character].character);
   const countXml = await fetch(
     `https://safebooru.org/index.php?page=dapi&s=post&q=index&tags=${tag}&limit=0`,
     { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) },
@@ -253,7 +266,9 @@ async function loadSafebooru(): Promise<Piece[]> {
       `https://safebooru.org/index.php?page=dapi&s=post&q=index&tags=${tag}&limit=100&pid=${pid}&json=1`,
     );
     if (!Array.isArray(posts)) continue;
-    const pieces = posts.map(fromSafebooru).filter((piece): piece is Piece => piece !== null);
+    const pieces = posts
+      .map((post) => fromSafebooru(post, character))
+      .filter((piece): piece is Piece => piece !== null);
     if (pieces.length > 0) return pieces;
   }
   return [];
@@ -269,16 +284,16 @@ function shuffle(pieces: Piece[]) {
   return pieces;
 }
 
-async function loadBatch(): Promise<Piece[]> {
+async function loadBatch(character: CharacterId): Promise<Piece[]> {
   let pieces: Piece[] = [];
   try {
-    pieces = await loadDanbooru();
+    pieces = await loadDanbooru(character);
   } catch {
     pieces = [];
   }
   if (pieces.length === 0) {
     try {
-      pieces = await loadSafebooru();
+      pieces = await loadSafebooru(character);
     } catch {
       pieces = [];
     }
@@ -286,24 +301,28 @@ async function loadBatch(): Promise<Piece[]> {
   return pieces;
 }
 
-async function refill() {
-  const pieces = await loadBatch();
+async function refill(character: CharacterId) {
+  const pieces = await loadBatch(character);
   if (pieces.length === 0) throw new Error("empty");
   deck = shuffle(pieces);
+  deckCharacter = character;
 }
 
 /** One piece with no shared deck, so a Worker isolate cannot mix requests. */
-export async function drawFreshPiece(blocked?: (piece: Piece) => boolean): Promise<Piece> {
+export async function drawFreshPiece(
+  blocked?: (piece: Piece) => boolean,
+  character: CharacterId = "natsuki",
+): Promise<Piece> {
   for (let round = 0; round < 4; round++) {
-    const piece = shuffle(await loadBatch()).find((item) => !blocked?.(item));
+    const piece = shuffle(await loadBatch(character)).find((item) => !blocked?.(item));
     if (piece) return piece;
   }
   throw new Error("empty");
 }
 
-export async function drawPiece(): Promise<Piece> {
+export async function drawPiece(character: CharacterId = "natsuki"): Promise<Piece> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    if (deck.length === 0) await refill();
+    if (deck.length === 0 || deckCharacter !== character) await refill(character);
     while (deck.length > 0) {
       const piece = deck.pop();
       if (!piece || seen.includes(piece.postId)) continue;

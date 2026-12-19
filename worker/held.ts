@@ -1,3 +1,5 @@
+import type { CharacterId } from "../src/lib/character.ts";
+
 export interface Kv {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
@@ -32,22 +34,42 @@ async function readIds(kv: Kv, key: string): Promise<string[]> {
   }
 }
 
-export async function holdPicture(kv: Kv, sourceName: string, postId: number, reviewId: string) {
-  const key = `saved:${sourceName}:${postId}`;
+export function savedPrefix(character: CharacterId): string {
+  return character === "gojo" ? "gojo:saved:" : "saved:";
+}
+
+function savedKey(character: CharacterId, sourceName: string, postId: number): string {
+  return `${savedPrefix(character)}${sourceName}:${postId}`;
+}
+
+export async function holdPicture(
+  kv: Kv,
+  sourceName: string,
+  postId: number,
+  reviewId: string,
+  character: CharacterId = "natsuki",
+) {
+  const key = savedKey(character, sourceName, postId);
   const ids = await readIds(kv, key);
   if (!ids.includes(reviewId)) ids.push(reviewId);
   await kv.put(key, JSON.stringify(ids));
 }
 
-export async function releasePicture(kv: Kv, sourceName: string, postId: number, reviewId: string) {
-  const key = `saved:${sourceName}:${postId}`;
+export async function releasePicture(
+  kv: Kv,
+  sourceName: string,
+  postId: number,
+  reviewId: string,
+  character: CharacterId = "natsuki",
+) {
+  const key = savedKey(character, sourceName, postId);
   const ids = (await readIds(kv, key)).filter((id) => id !== reviewId);
   if (ids.length === 0) await kv.delete(key);
   else await kv.put(key, JSON.stringify(ids));
 }
 
-export async function heldPieceIds(kv: Kv): Promise<Set<string>> {
-  return new Set(await listPrefixed(kv, "saved:"));
+export async function heldPieceIds(kv: Kv, character: CharacterId = "natsuki"): Promise<Set<string>> {
+  return new Set(await listPrefixed(kv, savedPrefix(character)));
 }
 
 export function pieceIsHeld(ids: ReadonlySet<string>, sourceName: string, postId: number): boolean {

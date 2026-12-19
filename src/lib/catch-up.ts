@@ -25,7 +25,9 @@ export async function catchUp() {
   const gone = await idList("/api/gone");
   withholdNotes(gone);
   removeReviews(gone);
-  clearLocalNos(await idList("/api/restored"));
-  clearLocalBad(await idList("/api/okay"));
+  clearLocalNos(await idList("/api/restored"), "natsuki");
+  clearLocalNos(await idList("/api/restored?character=gojo"), "gojo");
+  clearLocalBad(await idList("/api/okay"), "natsuki");
+  clearLocalBad(await idList("/api/okay?character=gojo"), "gojo");
   await shareOlderNotes();
 }

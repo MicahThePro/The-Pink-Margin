@@ -4,7 +4,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { AuthProvider } from "@/lib/auth/provider";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Natsuki notes";
+const APP_NAME = "Fanart notes";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -15,7 +15,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Look at a piece of Natsuki fanart, score it if you want, and write what you like and what you don't.",
+          "Look at a piece of fanart, score it if you want, and write what you like and what you don't.",
       },
       { name: "theme-color", content: "#f3ecdf" },
     ],

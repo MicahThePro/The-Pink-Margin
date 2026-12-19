@@ -2,16 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { useMemo, useState, type FormEvent } from "react";
 import { SiteHeader } from "@/components/site-header";
+import { characterName, parseCharacter, type CharacterId } from "@/lib/character";
 import { imageSrc } from "@/lib/image-src";
 import { mergeNotes } from "@/lib/merge-notes";
 import { artistLabel } from "@/lib/piece";
 import { publishReviews, withholdNotes } from "@/lib/publish-review";
-import { removeReview, shelfReviews } from "@/lib/reviews";
+import { allShelfReviews, removeReview } from "@/lib/reviews";
 import { savedWhen } from "@/lib/saved-at";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
-    meta: [{ title: "All the notes · Natsuki notes" }],
+    meta: [{ title: "All the notes · Fanart notes" }],
   }),
   component: AdminPage,
 });
@@ -27,6 +28,7 @@ type StoredReview = {
   like: string;
   dislike: string;
   savedAt: number;
+  character?: CharacterId;
 };
 
 type HiddenPiece = {
@@ -34,6 +36,7 @@ type HiddenPiece = {
   postId: number;
   imageUrl: string | null;
   artist: string | null;
+  character?: CharacterId;
 };
 
 type View = "notes" | "hidden" | "flagged";
@@ -72,7 +75,8 @@ function isStored(value: unknown): value is StoredReview {
     (review.score === null || typeof review.score === "number") &&
     typeof review.like === "string" &&
     typeof review.dislike === "string" &&
-    typeof review.savedAt === "number"
+    typeof review.savedAt === "number" &&
+    (review.character === undefined || review.character === "natsuki" || review.character === "gojo")
   );
 }
 
@@ -83,8 +87,13 @@ function isHidden(value: unknown): value is HiddenPiece {
     (piece.sourceName === "Danbooru" || piece.sourceName === "Safebooru") &&
     typeof piece.postId === "number" &&
     (piece.imageUrl === null || typeof piece.imageUrl === "string") &&
-    (piece.artist === null || typeof piece.artist === "string")
+    (piece.artist === null || typeof piece.artist === "string") &&
+    (piece.character === undefined || piece.character === "natsuki" || piece.character === "gojo")
   );
+}
+
+function ofCharacter(value: { character?: CharacterId }, character: CharacterId): boolean {
+  return parseCharacter(value.character) === character;
 }
 
 async function askForNotes(
@@ -167,13 +176,19 @@ function AdminPage() {
   const [sort, setSort] = useState<Sort>("new");
   const [source, setSource] = useState<Source>("all");
   const [query, setQuery] = useState("");
+  const [character, setCharacter] = useState<CharacterId>("natsuki");
 
   const needle = query.trim().toLowerCase();
+  const characterNotes = (reviews ?? []).filter((review) => ofCharacter(review, character));
+  const characterHidden = hidden.filter((piece) => ofCharacter(piece, character));
+  const characterFlagged = flagged.filter((piece) => ofCharacter(piece, character));
+  const who = characterName(character);
 
   const visibleNotes = useMemo(() => {
     if (!reviews) return [];
     const next = reviews.filter(
       (review) =>
+        ofCharacter(review, character) &&
         (source === "all" || review.sourceName === source) &&
         matchesQuery([review.artist, review.like, review.dislike, review.sourceName, String(review.score ?? "")], needle),
     );
@@ -182,23 +197,25 @@ function AdminPage() {
     else if (sort === "low") next.sort(byScore("low"));
     else next.sort((a, b) => b.savedAt - a.savedAt);
     return next;
-  }, [reviews, sort, source, needle]);
+  }, [reviews, sort, source, needle, character]);
 
   const visibleFlagged = useMemo(() => {
     return flagged.filter(
       (piece) =>
+        ofCharacter(piece, character) &&
         (source === "all" || piece.sourceName === source) &&
         matchesQuery([piece.artist ?? "", piece.sourceName, String(piece.postId)], needle),
     );
-  }, [flagged, source, needle]);
+  }, [flagged, source, needle, character]);
 
   const visibleHidden = useMemo(() => {
     return hidden.filter(
       (piece) =>
+        ofCharacter(piece, character) &&
         (source === "all" || piece.sourceName === source) &&
         matchesQuery([piece.artist ?? "", piece.sourceName, String(piece.postId)], needle),
     );
-  }, [hidden, source, needle]);
+  }, [hidden, source, needle, character]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -214,7 +231,7 @@ function AdminPage() {
       setRefusal(result.error);
       return;
     }
-    const shelf = shelfReviews();
+    const shelf = allShelfReviews();
     const storedIds = new Set(result.reviews.map((review) => review.id));
     setSession(password);
     setPassword("");
@@ -254,7 +271,14 @@ function AdminPage() {
     removeReview(review.id);
     setReviews((current) => (current ? current.filter((item) => item.id !== review.id) : current));
     setHidden((current) => {
-      if (current.some((piece) => piece.sourceName === review.sourceName && piece.postId === review.postId)) {
+      if (
+        current.some(
+          (piece) =>
+            piece.sourceName === review.sourceName &&
+            piece.postId === review.postId &&
+            parseCharacter(piece.character) === parseCharacter(review.character),
+        )
+      ) {
         return current;
       }
       return [
@@ -263,6 +287,7 @@ function AdminPage() {
           postId: review.postId,
           imageUrl: review.imageUrl,
           artist: review.artist,
+          character: parseCharacter(review.character),
         },
         ...current,
       ];
@@ -276,6 +301,7 @@ function AdminPage() {
     const error = await postAction("/api/admin/restore", session, {
       sourceName: piece.sourceName,
       postId: piece.postId,
+      character: parseCharacter(piece.character),
     });
     setBusy(false);
     if (error) {
@@ -283,7 +309,12 @@ function AdminPage() {
       return;
     }
     setHidden((current) =>
-      current.filter((item) => item.sourceName !== piece.sourceName || item.postId !== piece.postId),
+      current.filter(
+        (item) =>
+          item.sourceName !== piece.sourceName ||
+          item.postId !== piece.postId ||
+          parseCharacter(item.character) !== parseCharacter(piece.character),
+      ),
     );
   }
 
@@ -294,6 +325,7 @@ function AdminPage() {
     const error = await postAction("/api/admin/restore-flag", session, {
       sourceName: piece.sourceName,
       postId: piece.postId,
+      character: parseCharacter(piece.character),
     });
     setBusy(false);
     if (error) {
@@ -301,7 +333,12 @@ function AdminPage() {
       return;
     }
     setFlagged((current) =>
-      current.filter((item) => item.sourceName !== piece.sourceName || item.postId !== piece.postId),
+      current.filter(
+        (item) =>
+          item.sourceName !== piece.sourceName ||
+          item.postId !== piece.postId ||
+          parseCharacter(item.character) !== parseCharacter(piece.character),
+      ),
     );
   }
 
@@ -342,15 +379,23 @@ function AdminPage() {
         )}
         {open && (
           <div className="mt-6 flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Whose notes">
+              <FilterButton pressed={character === "natsuki"} onClick={() => setCharacter("natsuki")}>
+                Natsuki
+              </FilterButton>
+              <FilterButton pressed={character === "gojo"} onClick={() => setCharacter("gojo")}>
+                Gojo
+              </FilterButton>
+            </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label="What to show">
               <FilterButton pressed={view === "notes"} onClick={() => setView("notes")}>
-                {`Notes${reviews ? ` ${reviews.length}` : ""}`}
+                {`Notes ${characterNotes.length}`}
               </FilterButton>
               <FilterButton pressed={view === "hidden"} onClick={() => setView("hidden")}>
-                {`Not Natsuki ${hidden.length}`}
+                {`Not ${who} ${characterHidden.length}`}
               </FilterButton>
               <FilterButton pressed={view === "flagged"} onClick={() => setView("flagged")}>
-                {`Not okay ${flagged.length}`}
+                {`Not okay ${characterFlagged.length}`}
               </FilterButton>
             </div>
             <input
@@ -380,31 +425,37 @@ function AdminPage() {
             </div>
           </div>
         )}
-        {open && view === "notes" && reviews.length === 0 && (
+        {open && view === "notes" && characterNotes.length === 0 && (
           <p className="mt-8 text-sm text-muted">Nothing stored yet.</p>
         )}
-        {open && view === "notes" && reviews.length > 0 && visibleNotes.length === 0 && (
+        {open && view === "notes" && characterNotes.length > 0 && visibleNotes.length === 0 && (
           <p className="mt-8 text-sm text-muted">Nothing matches.</p>
         )}
         {open && view === "notes" && visibleNotes.length > 0 && (
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visibleNotes.map((review) => (
               <li key={review.id}>
-                <NoteCard review={review} busy={busy} onRemove={() => void remove(review)} onHide={() => void hide(review)} />
+                <NoteCard
+                  review={review}
+                  who={who}
+                  busy={busy}
+                  onRemove={() => void remove(review)}
+                  onHide={() => void hide(review)}
+                />
               </li>
             ))}
           </ul>
         )}
-        {open && view === "hidden" && hidden.length === 0 && (
-          <p className="mt-8 text-sm text-muted">Nothing marked as not Natsuki.</p>
+        {open && view === "hidden" && characterHidden.length === 0 && (
+          <p className="mt-8 text-sm text-muted">{`Nothing marked as not ${who}.`}</p>
         )}
-        {open && view === "hidden" && hidden.length > 0 && visibleHidden.length === 0 && (
+        {open && view === "hidden" && characterHidden.length > 0 && visibleHidden.length === 0 && (
           <p className="mt-8 text-sm text-muted">Nothing matches.</p>
         )}
-        {open && view === "flagged" && flagged.length === 0 && (
+        {open && view === "flagged" && characterFlagged.length === 0 && (
           <p className="mt-8 text-sm text-muted">Nothing marked not okay.</p>
         )}
-        {open && view === "flagged" && flagged.length > 0 && visibleFlagged.length === 0 && (
+        {open && view === "flagged" && characterFlagged.length > 0 && visibleFlagged.length === 0 && (
           <p className="mt-8 text-sm text-muted">Nothing matches.</p>
         )}
         {open && view === "flagged" && visibleFlagged.length > 0 && (
@@ -456,11 +507,13 @@ function FilterButton({
 
 function NoteCard({
   review,
+  who,
   busy,
   onRemove,
   onHide,
 }: {
   review: StoredReview;
+  who: string;
   busy: boolean;
   onRemove: () => void;
   onHide: () => void;
@@ -504,7 +557,7 @@ function NoteCard({
             }}
             className="h-11 px-2 text-sm text-ink disabled:opacity-50"
           >
-            {pending === "hide" ? "Yes, hide it" : "Not Natsuki"}
+            {pending === "hide" ? "Yes, hide it" : `Not ${who}`}
           </button>
           <button
             type="button"

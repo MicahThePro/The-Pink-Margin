@@ -1,24 +1,32 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx";
 import { HeadsUp, showNoteAgain } from "@/components/heads-up";
+import { characterName } from "@/lib/character";
+import { useChosen } from "@/lib/chosen-character";
 import { useReviews } from "@/lib/reviews";
 
 /** Temporary control. Set to true to show "Show the note again". */
 export const SHOW_NOTE_AGAIN = false;
 
+export const SWITCH_KEY = "pink-margin.switch";
+
 export function SiteHeader({
   className,
   bleed = false,
   overlay = false,
+  onSwitch,
 }: {
   className?: string;
   bleed?: boolean;
   overlay?: boolean;
+  onSwitch?: () => void;
 }) {
   const reviews = useReviews();
+  const chosen = useChosen();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const plain = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
   const onShelf = plain === "/shelf";
+  const title = chosen ? characterName(chosen) : "Fanart";
 
   return (
     <header
@@ -43,19 +51,42 @@ export function SiteHeader({
               overlay && "text-on-stamp",
             )}
           >
-            Natsuki <span className="text-stamp">notes</span>
+            {title} <span className="text-stamp">notes</span>
           </p>
         </Link>
-        <Link
-          to={onShelf ? "/" : "/shelf"}
-          className={clsx(
-            "inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink",
-            overlay && "pointer-events-auto",
+        <div className={clsx("flex shrink-0 items-center gap-2", overlay && "pointer-events-auto")}>
+          {chosen && onSwitch && (
+            <button
+              type="button"
+              onClick={onSwitch}
+              className="inline-flex h-11 items-center rounded-full border border-line bg-card px-4 text-sm font-medium text-ink"
+            >
+              Switch
+            </button>
           )}
-        >
-          {onShelf ? "This one" : "Shelf"}
-          {!onShelf && <span className="tabular-nums text-muted">{reviews.length}</span>}
-        </Link>
+          {chosen && !onSwitch && (
+            <Link
+              to="/"
+              onClick={() => {
+                try {
+                  window.sessionStorage.setItem(SWITCH_KEY, "1");
+                } catch {
+                  // The feed still opens. They can switch from there.
+                }
+              }}
+              className="inline-flex h-11 items-center rounded-full border border-line bg-card px-4 text-sm font-medium text-ink"
+            >
+              Switch
+            </Link>
+          )}
+          <Link
+            to={onShelf ? "/" : "/shelf"}
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-line bg-card px-4 text-sm font-medium text-ink"
+          >
+            {onShelf ? "This one" : "Shelf"}
+            {!onShelf && chosen && <span className="tabular-nums text-muted">{reviews.length}</span>}
+          </Link>
+        </div>
       </div>
       {SHOW_NOTE_AGAIN && (
         <div
