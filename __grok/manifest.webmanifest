@@ -1,6 +1,6 @@
 {
-  "name": "Natsuki notes",
-  "short_name": "Natsuki notes",
+  "name": "Fanart notes",
+  "short_name": "Fanart notes",
   "id": "/The-Pink-Margin/",
   "start_url": "/The-Pink-Margin/",
   "scope": "/The-Pink-Margin/",
@@ -9,7 +9,19 @@
   "theme_color": "#f3ecdf",
   "icons": [
     {
-      "src": "/The-Pink-Margin/__grok/icon-180.png",
+      "src": "/The-Pink-Margin/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/The-Pink-Margin/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/The-Pink-Margin/icon-180.png",
       "sizes": "180x180",
       "type": "image/png"
     }

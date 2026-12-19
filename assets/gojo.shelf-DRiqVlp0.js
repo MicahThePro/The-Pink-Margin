@@ -1,1 +1,0 @@
-import{r as e}from"./useRouter-BOAPZDg1.js";import{t}from"./shelf-page-DI22giKR.js";var n=e();function r(){return(0,n.jsx)(t,{character:`gojo`})}export{r as component};
