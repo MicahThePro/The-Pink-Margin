@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { SiteHeader } from "@/components/site-header";
 import { characterName, parseCharacter, type CharacterId } from "@/lib/character";
 import { writeChosen } from "@/lib/chosen-character";
@@ -169,10 +169,56 @@ export function AdminPage({ character }: { character: CharacterId }) {
   const [sort, setSort] = useState<Sort>("new");
   const [source, setSource] = useState<Source>("all");
   const [query, setQuery] = useState("");
+  const sessionRef = useRef<string | null>(null);
+  const busyRef = useRef(false);
+  const refreshing = useRef(false);
+  sessionRef.current = session;
+  busyRef.current = busy;
 
   useEffect(() => {
     writeChosen(character);
   }, [character]);
+
+  useEffect(() => {
+    if (!session) return;
+    let stopped = false;
+
+    async function pull() {
+      const password = sessionRef.current;
+      if (!password || stopped || refreshing.current || busyRef.current) return;
+      if (document.visibilityState === "hidden") return;
+      refreshing.current = true;
+      const result = await askForNotes(password);
+      refreshing.current = false;
+      if (stopped || sessionRef.current !== password) return;
+      if ("error" in result) {
+        if (result.error === "Couldn't reach the notes.") return;
+        setSession(null);
+        setReviews(null);
+        setHidden([]);
+        setFlagged([]);
+        setRefusal(result.error);
+        return;
+      }
+      const shelf = shelfReviewsFor(character);
+      setReviews(mergeNotes(result.reviews, shelf));
+      setHidden(result.hidden);
+      setFlagged(result.flagged);
+    }
+
+    const timer = window.setInterval(() => {
+      void pull();
+    }, 8000);
+    function onVisible() {
+      if (document.visibilityState === "visible") void pull();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [session, character]);
 
   const needle = query.trim().toLowerCase();
   const characterNotes = (reviews ?? []).filter((review) => ofCharacter(review, character));
