@@ -3,7 +3,7 @@ import { ShelfPage } from "@/components/shelf-page";
 
 export const Route = createFileRoute("/natsuki/shelf")({
   head: () => ({
-    meta: [{ title: "Shelf · Natsuki notes" }],
+    meta: [{ title: "Shelf · Fanart notes" }],
   }),
   component: NatsukiShelf,
 });

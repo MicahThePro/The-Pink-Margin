@@ -54,8 +54,8 @@ writeFileSync(
   join(client, "__grok/manifest.webmanifest"),
   `${JSON.stringify(
     {
-      name: "Natsuki notes",
-      short_name: "Natsuki notes",
+      name: "Fanart notes",
+      short_name: "Fanart notes",
       id: pagesBase,
       start_url: pagesBase,
       scope: pagesBase,
@@ -64,7 +64,19 @@ writeFileSync(
       theme_color: "#f3ecdf",
       icons: [
         {
-          src: `${pagesBase}__grok/icon-180.png`,
+          src: `${pagesBase}icon-192.png`,
+          sizes: "192x192",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: `${pagesBase}icon-512.png`,
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: `${pagesBase}icon-180.png`,
           sizes: "180x180",
           type: "image/png",
         },
