@@ -1,1 +1,0 @@
-import{r as e}from"./useRouter-BOAPZDg1.js";import{h as t}from"./index-DlDzxXDp.js";var n=e();function r(){return(0,n.jsx)(t,{to:`/`})}export{r as component};
