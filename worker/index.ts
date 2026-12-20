@@ -1,6 +1,7 @@
 import { parseCharacter, type CharacterId } from "../src/lib/character";
 import { drawFreshPiece } from "../src/server/fanart.server";
 import { proxyImage } from "../src/server/image-proxy";
+import { movePicture, readMove } from "./admin-move";
 import { addCatalogId, catalogIds, removeCatalogId } from "./catalog";
 import { heldPieceIds, heldReviewIds, holdPicture, releasePicture } from "./held";
 
@@ -434,6 +435,16 @@ async function restoreFlag(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+async function moveStored(request: Request, env: Env): Promise<Response> {
+  const gate = await authed(request, env, 400);
+  if (gate instanceof Response) return gate;
+  const move = readMove(gate.body);
+  if ("error" in move) return Response.json({ error: move.error }, { status: 400 });
+  const result = await movePicture(env.REVIEWS, env.REJECTED, move);
+  if ("error" in result) return Response.json({ error: result.error }, { status: 400 });
+  return Response.json({ removed: result.removed });
+}
+
 async function restorePiece(request: Request, env: Env): Promise<Response> {
   const gate = await authed(request, env, 400);
   if (gate instanceof Response) return gate;
@@ -491,6 +502,9 @@ export default {
       }
       if (url.pathname === "/api/admin/restore-flag" && request.method === "POST") {
         return withCors(await restoreFlag(request, env), request);
+      }
+      if (url.pathname === "/api/admin/move" && request.method === "POST") {
+        return withCors(await moveStored(request, env), request);
       }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405 });
       if (url.pathname === "/api/gone") {

@@ -131,21 +131,46 @@ async function askForNotes(
   }
 }
 
-async function postAction(path: string, password: string, extra: Record<string, unknown>): Promise<string | null> {
+async function postMove(
+  password: string,
+  extra: Record<string, unknown>,
+): Promise<{ removed: string[] } | { error: string }> {
   const origin = apiOrigin();
-  if (!origin) return "Couldn't reach the notes.";
+  if (!origin) return { error: "Couldn't reach the notes." };
   try {
-    const response = await fetch(`${origin}${path}`, {
+    const response = await fetch(`${origin}/api/admin/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password, ...extra }),
     });
-    if (response.ok) return null;
-    const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
-    return body && typeof body.error === "string" ? body.error.slice(0, 80) : "That isn't the password.";
+    const body = (await response.json().catch(() => null)) as { error?: unknown; removed?: unknown } | null;
+    if (!response.ok) {
+      const message = body && typeof body.error === "string" ? body.error.slice(0, 80) : "That isn't the password.";
+      return { error: message };
+    }
+    const removed = Array.isArray(body?.removed) ? body.removed.filter((id): id is string => typeof id === "string") : [];
+    return { removed };
   } catch {
-    return "Couldn't reach the notes.";
+    return { error: "Couldn't reach the notes." };
   }
+}
+
+function samePiece(piece: HiddenPiece, sourceName: string, postId: number, character: CharacterId): boolean {
+  return (
+    piece.sourceName === sourceName &&
+    piece.postId === postId &&
+    parseCharacter(piece.character) === character
+  );
+}
+
+function asHidden(piece: {
+  sourceName: string;
+  postId: number;
+  imageUrl: string | null;
+  artist: string | null;
+  character: CharacterId;
+}): HiddenPiece {
+  return piece;
 }
 
 function boardUrl(piece: HiddenPiece): string {
@@ -298,103 +323,85 @@ export function AdminPage({ character }: { character: CharacterId }) {
     await publishReviews(shelf.filter((review) => !storedIds.has(review.id)));
   }
 
-  async function remove(review: StoredReview) {
-    if (!session || busy) return;
-    setBusy(true);
-    setRefusal(null);
-    const error = await postAction("/api/admin/delete", session, { id: review.id });
-    setBusy(false);
-    if (error) {
-      setRefusal(error);
-      return;
-    }
-    withholdNotes([review.id]);
-    removeReview(review.id);
-    setReviews((current) => (current ? current.filter((item) => item.id !== review.id) : current));
+  function dropReviews(ids: string[]) {
+    if (ids.length === 0) return;
+    withholdNotes(ids);
+    for (const id of ids) removeReview(id);
+    const drop = new Set(ids);
+    setReviews((current) => (current ? current.filter((item) => !drop.has(item.id)) : current));
   }
 
-  async function hide(review: StoredReview) {
+  async function moveRated(review: StoredReview, to: "no" | "bad" | "delete") {
     if (!session || busy) return;
     setBusy(true);
     setRefusal(null);
-    const error = await postAction("/api/admin/hide", session, { id: review.id });
-    setBusy(false);
-    if (error) {
-      setRefusal(error);
-      return;
-    }
-    withholdNotes([review.id]);
-    removeReview(review.id);
-    setReviews((current) => (current ? current.filter((item) => item.id !== review.id) : current));
-    setHidden((current) => {
-      if (
-        current.some(
-          (piece) =>
-            piece.sourceName === review.sourceName &&
-            piece.postId === review.postId &&
-            parseCharacter(piece.character) === parseCharacter(review.character),
-        )
-      ) {
-        return current;
-      }
-      return [
-        {
-          sourceName: review.sourceName,
-          postId: review.postId,
-          imageUrl: review.imageUrl,
-          artist: review.artist,
-          character: parseCharacter(review.character),
-        },
-        ...current,
-      ];
-    });
-  }
-
-  async function restore(piece: HiddenPiece) {
-    if (!session || busy) return;
-    setBusy(true);
-    setRefusal(null);
-    const error = await postAction("/api/admin/restore", session, {
-      sourceName: piece.sourceName,
-      postId: piece.postId,
-      character: parseCharacter(piece.character),
+    const result = await postMove(session, {
+      character,
+      from: "rated",
+      to,
+      id: review.id,
     });
     setBusy(false);
-    if (error) {
-      setRefusal(error);
+    if ("error" in result) {
+      setRefusal(result.error);
       return;
     }
-    setHidden((current) =>
-      current.filter(
-        (item) =>
-          item.sourceName !== piece.sourceName ||
-          item.postId !== piece.postId ||
-          parseCharacter(item.character) !== parseCharacter(piece.character),
-      ),
+    const removed = result.removed.length > 0 ? result.removed : [review.id];
+    dropReviews(removed);
+    if (to === "delete") return;
+    const next = asHidden({
+      sourceName: review.sourceName,
+      postId: review.postId,
+      imageUrl: review.imageUrl,
+      artist: review.artist,
+      character,
+    });
+    if (to === "no") {
+      setFlagged((current) => current.filter((piece) => !samePiece(piece, review.sourceName, review.postId, character)));
+      setHidden((current) =>
+        current.some((piece) => samePiece(piece, review.sourceName, review.postId, character)) ? current : [next, ...current],
+      );
+      return;
+    }
+    setHidden((current) => current.filter((piece) => !samePiece(piece, review.sourceName, review.postId, character)));
+    setFlagged((current) =>
+      current.some((piece) => samePiece(piece, review.sourceName, review.postId, character)) ? current : [next, ...current],
     );
   }
 
-  async function restoreFlagged(piece: HiddenPiece) {
+  async function moveHidden(piece: HiddenPiece, from: "no" | "bad", to: "no" | "bad" | "feed") {
     if (!session || busy) return;
     setBusy(true);
     setRefusal(null);
-    const error = await postAction("/api/admin/restore-flag", session, {
+    const result = await postMove(session, {
+      character,
+      from,
+      to,
       sourceName: piece.sourceName,
       postId: piece.postId,
-      character: parseCharacter(piece.character),
     });
     setBusy(false);
-    if (error) {
-      setRefusal(error);
+    if ("error" in result) {
+      setRefusal(result.error);
+      return;
+    }
+    const keep = (item: HiddenPiece) => !samePiece(item, piece.sourceName, piece.postId, character);
+    if (from === "no") setHidden((current) => current.filter(keep));
+    else setFlagged((current) => current.filter(keep));
+    if (to === "feed") return;
+    const next = asHidden({
+      sourceName: piece.sourceName,
+      postId: piece.postId,
+      imageUrl: piece.imageUrl,
+      artist: piece.artist,
+      character,
+    });
+    if (to === "no") {
+      setHidden((current) => (current.some((item) => samePiece(item, piece.sourceName, piece.postId, character)) ? current : [next, ...current]));
       return;
     }
     setFlagged((current) =>
-      current.filter(
-        (item) =>
-          item.sourceName !== piece.sourceName ||
-          item.postId !== piece.postId ||
-          parseCharacter(item.character) !== parseCharacter(piece.character),
-      ),
+      current.some((item) => samePiece(item, piece.sourceName, piece.postId, character)) ? current : [next, ...current],
     );
   }
 
@@ -487,8 +494,9 @@ export function AdminPage({ character }: { character: CharacterId }) {
                   review={review}
                   who={who}
                   busy={busy}
-                  onRemove={() => void remove(review)}
-                  onHide={() => void hide(review)}
+                  onDelete={() => void moveRated(review, "delete")}
+                  onHide={() => void moveRated(review, "no")}
+                  onFlag={() => void moveRated(review, "bad")}
                 />
               </li>
             ))}
@@ -510,7 +518,13 @@ export function AdminPage({ character }: { character: CharacterId }) {
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visibleFlagged.map((piece) => (
               <li key={`${piece.sourceName}:${piece.postId}`}>
-                <HiddenCard piece={piece} busy={busy} onRestore={() => void restoreFlagged(piece)} />
+                <HiddenCard
+                  piece={piece}
+                  busy={busy}
+                  moveLabel={`Not ${who}`}
+                  onMove={() => void moveHidden(piece, "bad", "no")}
+                  onRestore={() => void moveHidden(piece, "bad", "feed")}
+                />
               </li>
             ))}
           </ul>
@@ -519,7 +533,13 @@ export function AdminPage({ character }: { character: CharacterId }) {
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {visibleHidden.map((piece) => (
               <li key={`${piece.sourceName}:${piece.postId}`}>
-                <HiddenCard piece={piece} busy={busy} onRestore={() => void restore(piece)} />
+                <HiddenCard
+                  piece={piece}
+                  busy={busy}
+                  moveLabel="Not okay"
+                  onMove={() => void moveHidden(piece, "no", "bad")}
+                  onRestore={() => void moveHidden(piece, "no", "feed")}
+                />
               </li>
             ))}
           </ul>
@@ -557,16 +577,18 @@ function NoteCard({
   review,
   who,
   busy,
-  onRemove,
+  onDelete,
   onHide,
+  onFlag,
 }: {
   review: StoredReview;
   who: string;
   busy: boolean;
-  onRemove: () => void;
+  onDelete: () => void;
   onHide: () => void;
+  onFlag: () => void;
 }) {
-  const [pending, setPending] = useState<"hide" | "remove" | null>(null);
+  const [pending, setPending] = useState<"hide" | "flag" | "delete" | null>(null);
   return (
     <article className="flex h-full flex-col border border-line bg-card p-2">
       <div className="flex aspect-square items-center justify-center bg-paper-deep">
@@ -595,7 +617,7 @@ function NoteCard({
           <span className="font-medium">Didn't like. </span>
           {review.dislike}
         </p>
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
           <button
             type="button"
             disabled={busy}
@@ -611,12 +633,23 @@ function NoteCard({
             type="button"
             disabled={busy}
             onClick={() => {
-              if (pending === "remove") onRemove();
-              else setPending("remove");
+              if (pending === "flag") onFlag();
+              else setPending("flag");
+            }}
+            className="h-11 px-2 text-sm text-ink disabled:opacity-50"
+          >
+            {pending === "flag" ? "Yes, mark not okay" : "Not okay"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (pending === "delete") onDelete();
+              else setPending("delete");
             }}
             className="h-11 px-2 text-sm text-muted disabled:opacity-50"
           >
-            {pending === "remove" ? "Yes, remove it" : "Remove"}
+            {pending === "delete" ? "Yes, delete it" : "Delete"}
           </button>
         </div>
       </div>
@@ -627,10 +660,14 @@ function NoteCard({
 function HiddenCard({
   piece,
   busy,
+  moveLabel,
+  onMove,
   onRestore,
 }: {
   piece: HiddenPiece;
   busy: boolean;
+  moveLabel: string;
+  onMove: () => void;
   onRestore: () => void;
 }) {
   return (
@@ -659,8 +696,16 @@ function HiddenCard({
         <button
           type="button"
           disabled={busy}
-          onClick={onRestore}
+          onClick={onMove}
           className="mt-auto h-11 rounded-lg border border-line bg-card px-3 text-sm text-ink disabled:opacity-50"
+        >
+          {moveLabel}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onRestore}
+          className="h-11 rounded-lg border border-line bg-card px-3 text-sm text-ink disabled:opacity-50"
         >
           Show this picture again
         </button>
